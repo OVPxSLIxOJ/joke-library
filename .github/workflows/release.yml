@@ -1,0 +1,15 @@
+name: Release changed
+
+on:
+  release:
+    types: [published, released, edited, unpublished, deleted]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      # Pages only accepts main. The workflow_run listener rebuilds there without using any tag code.
+      - run: echo "Refresh the library from published releases."
