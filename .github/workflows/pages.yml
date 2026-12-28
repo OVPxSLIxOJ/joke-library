@@ -3,6 +3,8 @@ name: Sync and publish
 on:
   push:
     branches: [main]
+  release:
+    types: [published, released, edited, unpublished, deleted]
   workflow_dispatch:
   schedule:
     - cron: '17 */3 * * *'
@@ -16,40 +18,28 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      ready: ${{ steps.upload.outcome }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
       - run: node --test sync.test.mjs
-      - name: Read public Feishu metadata
-        id: sync
+      - name: Index published release assets
         env:
-          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
-          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
-          FEISHU_FOLDER_TOKEN: ${{ secrets.FEISHU_FOLDER_TOKEN }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule && -z "$FEISHU_APP_ID" ]]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            node sync.mjs
-          fi
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node sync.mjs
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
-        id: upload
-        if: steps.sync.outputs.skip != 'true'
         with:
           path: site
   deploy:
     needs: build
-    if: needs.build.outputs.ready == 'success'
     permissions:
       pages: write
       id-token: write
