@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <title>Joke Library · 学习资料库</title>
+  <link rel="icon" href="art/logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="library.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></symbol>
+    <symbol id="send" viewBox="0 0 24 24"><path d="M12 15V2m-4.5 4.5L12 2l4.5 4.5M6 10H4v11h16V10h-2"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3.5v.1"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.6" cy="10.6" r="7.3"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" stroke-width="2.4"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.4L5 21V4a1 1 0 0 1 1-1Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="new" viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M14 3h7v7m0-7L10 14"/></symbol>
+    <symbol id="doc" viewBox="0 0 36 42"><path d="M4.5 38V4.5A2.5 2.5 0 0 1 7 2h14l10 10v25.5a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2Z"/><path d="M21 2v8a2 2 0 0 0 2 2h8"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="#library" aria-label="Joke Library 首页"><img src="art/logo.svg" alt="" width="32" height="32">Joke Library</a>
+      <nav aria-label="主导航">
+        <a href="#library" id="home">资料库</a>
+        <a href="#favorites" id="saved-nav">我的收藏</a>
+        <button id="about" aria-label="关于本站"><svg><use href="#info"/></svg><span>关于本站</span></button>
+      </nav>
+      <div class="actions">
+        <button class="icon" id="theme" aria-label="切换到深色模式"><svg><use href="#moon"/></svg></button>
+        <span class="divider"></span>
+        <button id="share" aria-label="分享本站"><svg><use href="#send"/></svg><span>分享本站</span></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro">
+      <h1><span id="heading">学习资料库</span><sup id="count" aria-live="polite"></sup></h1>
+      <form role="search">
+        <svg><use href="#search"/></svg>
+        <input id="query" type="search" placeholder="搜索资料或课程" aria-label="搜索资料" aria-keyshortcuts="/" autocomplete="off">
+        <kbd aria-hidden="true">/</kbd>
+      </form>
+    </section>
+    <div class="toolbar">
+      <div id="categories" role="group" aria-label="课程分类"></div>
+      <label class="filter compact">
+        <select id="subject" aria-label="课程分类"></select><svg><use href="#arrow"/></svg>
+      </label>
+      <div class="controls">
+        <label class="filter">
+          <select aria-label="文件格式" id="format">
+            <option value="">全部格式</option><option>PDF</option><option>PPT</option><option>Word</option>
+          </select><svg><use href="#arrow"/></svg>
+        </label>
+        <div class="views" role="group" aria-label="显示方式">
+          <button class="icon" id="rows" aria-label="列表视图"><svg><use href="#list"/></svg></button>
+          <button class="icon" id="tiles" aria-label="网格视图"><svg><use href="#grid"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <section aria-label="资料列表">
+      <div class="status" aria-live="polite" id="status"></div>
+      <div id="cards"></div>
+      <div class="empty" hidden>
+        <svg><use href="#search"/></svg><h2></h2><p></p>
+        <button class="primary" id="reset">重置筛选</button>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><span>Joke Library</span><button id="back-top">返回顶部 ↑</button></footer>
+  <template id="card">
+    <article class="card">
+      <div class="cover"><svg><use href="#doc"/></svg><b></b></div>
+      <h2><a class="open" target="_blank" rel="noopener noreferrer"></a></h2>
+      <div class="meta"><span></span><time></time></div>
+      <button class="icon save"><svg><use href="#save"/></svg></button>
+      <svg class="outbound" aria-hidden="true"><use href="#new"/></svg>
+    </article>
+  </template>
+  <dialog aria-labelledby="dialog-title">
+    <button class="icon" id="close-dialog" aria-label="关闭"><svg><use href="#close"/></svg></button>
+    <div id="dialog-body"></div>
+  </dialog>
+  <noscript>请启用 JavaScript 后浏览资料。</noscript>
+</body>
+</html>
