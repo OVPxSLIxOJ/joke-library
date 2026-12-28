@@ -3,9 +3,9 @@ import {setTimeout as sleep} from 'node:timers/promises';
 
 const formats = {pdf:'PDF', ppt:'PPT', pptx:'PPT', doc:'Word', docx:'Word'};
 
-async function api(path, options) {
+async function api(path, headers) {
   const response = await fetch('https://open.feishu.cn/open-apis/' + path, {
-    ...options, redirect: 'error', signal: AbortSignal.timeout(20000)
+    headers, redirect: 'error', signal: AbortSignal.timeout(20000)
   });
   if (!response.ok) throw Error('飞书请求失败，HTTP ' + response.status);
   const result = await response.json();
@@ -54,6 +54,19 @@ export async function catalog(root, get) {
   return [...files.values()];
 }
 
+export async function accessToken(client_id, client_secret) {
+  const response = await fetch('https://accounts.feishu.cn/oauth/v3/token', {
+    method:'POST', redirect:'error', signal:AbortSignal.timeout(20000),
+    body:new URLSearchParams({grant_type:'client_credentials', client_id, client_secret, scope:'drive:drive:readonly'})
+  });
+  const auth = await response.json();
+  if (!response.ok || auth.error || typeof auth.access_token !== 'string' || !auth.access_token) {
+    const reason = Number.isInteger(auth.code) ? '代码 ' + auth.code : 'HTTP ' + response.status;
+    throw Error('飞书应用认证失败，' + reason);
+  }
+  return auth.access_token;
+}
+
 async function sync() {
   const {FEISHU_APP_ID:app_id, FEISHU_APP_SECRET:app_secret, FEISHU_FOLDER_TOKEN:folder} = process.env;
   if (!app_id && !app_secret && !folder) {
@@ -61,14 +74,10 @@ async function sync() {
     return;
   }
   if (!app_id || !app_secret || !folder) throw Error('请补齐三个飞书 Secrets。');
-  const auth = await api('auth/v3/tenant_access_token/internal', {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({app_id, app_secret})
-  });
-  if (!auth.tenant_access_token) throw Error('飞书应用认证失败。');
-  const headers = {Authorization:'Bearer ' + auth.tenant_access_token};
+  const headers = {Authorization:'Bearer ' + await accessToken(app_id, app_secret)};
   const items = await catalog(folder.trim(), async path => {
     await sleep(220);
-    return (await api(path, {headers})).data;
+    return (await api(path, headers)).data;
   });
   writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) + ';\n');
   console.log('已生成公开资料目录，共 %d 份。', items.length);

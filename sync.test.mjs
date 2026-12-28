@@ -1,6 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {catalog} from './sync.mjs';
+import {accessToken, catalog} from './sync.mjs';
+
+test('用飞书 OAuth 应用凭证申请云盘只读令牌，禁止重定向', async t => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://accounts.feishu.cn/oauth/v3/token');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(Object.fromEntries(new URLSearchParams(options.body)), {
+      client_id:'app', client_secret:'test+&', grant_type:'client_credentials', scope:'drive:drive:readonly'
+    });
+    return Response.json({access_token:'issued', token_type:'Bearer', expires_in:7200});
+  });
+  assert.equal(await accessToken('app','test+&'), 'issued');
+});
+
+test('平台拒绝认证时只报告阶段和错误码，不输出返回正文', async t => {
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({code:21001, error:'access_denied', error_description:'private detail'}, {status:403}));
+  await assert.rejects(() => accessToken('app','test'), {message:'飞书应用认证失败，代码 21001'});
+});
 
 const file = (token, name) => ({token, type:'file', name, modified_time:'1767225600',
   url:'https://example.feishu.cn/file/' + token + '?from=share', owner_id:'not-for-publication'});
