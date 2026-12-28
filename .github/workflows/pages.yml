@@ -3,8 +3,9 @@ name: Sync and publish
 on:
   push:
     branches: [main]
-  release:
-    types: [published, released, edited, unpublished, deleted]
+  workflow_run:
+    workflows: [Release changed]
+    types: [completed]
   workflow_dispatch:
   schedule:
     - cron: '17 */3 * * *'
@@ -18,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'release'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
