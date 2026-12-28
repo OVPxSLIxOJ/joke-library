@@ -1,31 +1,27 @@
 # Joke Library
 
-[学习资料库](https://ovpxslixoj.github.io/joke-library/) · [同步记录](https://github.com/OVPxSLIxOJ/joke-library/actions/workflows/pages.yml)
+[学习资料库](https://ovpxslixoj.github.io/joke-library/) · [上传资料](https://github.com/OVPxSLIxOJ/joke-library/releases/new) · [管理资料](https://github.com/OVPxSLIxOJ/joke-library/releases) · [同步记录](https://github.com/OVPxSLIxOJ/joke-library/actions/workflows/pages.yml)
 
-本网站仅发布指定飞书文件夹中可公开阅读的资料索引。点击标题前往飞书。文件下载受飞书权限控制，收藏保存在读者当前浏览器。
+这是一个公开的学习资料库。手机和电脑都可以用网址访问，按课程、标题和格式查找资料，点击标题下载原件。收藏和显示偏好保存在当前浏览器。
 
-## 站点所有者首次配置
+## 上传一批资料
 
-1. 进入 [Pages 设置](https://github.com/OVPxSLIxOJ/joke-library/settings/pages)，在 Build and deployment 的 Source 选择 **GitHub Actions**。首次可先手动运行工作流，发布空目录。
-2. 在[飞书开放平台](https://open.feishu.cn/app)创建企业自建应用，添加「机器人」能力。在「权限管理」开通应用身份的 `drive:drive:readonly`，用于[列出文件](https://open.feishu.cn/document/server-docs/docs/drive-v1/folder/list)和[核对分享权限](https://open.feishu.cn/document/server-docs/docs/permission/permission-public/get)。创建版本并发布，可用范围涵盖资料所有者。部分组织需要管理员审核。
-3. 在应用所在团队建专用群，将应用作为群机器人加入。新建独立的资料文件夹，只将这个文件夹以可阅读权限分享给该群。[飞书文件夹授权说明](https://open.feishu.cn/document/uAjLw4CM/ugTN1YjL4UTN24CO1UjN/trouble-shooting/how-to-add-permissions-to-app?lang=zh-CN)
-4. 在 [Actions secrets](https://github.com/OVPxSLIxOJ/joke-library/settings/secrets/actions) 依次用 **New repository secret** 保存下表三项。不要把值写入源代码、提交记录、Issue 或聊天消息。
-5. 在[同步记录](https://github.com/OVPxSLIxOJ/joke-library/actions/workflows/pages.yml)点 **Run workflow**，选择 main。首次用一份可公开的文件测试，以退出登录的浏览器检查首页和原文。
+1. 登录有仓库写入权限的 GitHub 账号，点击上方「上传资料」。
+2. 点击 **Choose a tag**，输入一个没用过的简短标签，例如 `physics-01`，选择创建新标签。目标分支保持 **main**。
+3. 在 **Release title** 填写课程名，例如「大学物理」。同一门课分多次发布时，可以用不同标签、相同标题。留空时会用标签名作为分类。
+4. 将 PDF、PPT、PPTX、DOC、DOCX 原文件拖入附件区，等上传完成。检查文件名和扩展名。GitHub 可能调整文件名，若需指定展示标题，可以在附件旁编辑显示标签（Label）。每份资料单独上传，压缩包不会被收录。
+5. 确认文件、文件名和版本说明都适合公开，点击 **Publish release**。**Save draft** 仅保存草稿。预发布的附件仍可能被公开访问，本站不收录预发布和草稿。
 
-| Secret | 获取位置 |
-| --- | --- |
-| `FEISHU_APP_ID` | 应用「凭证与基础信息」中的 App ID |
-| `FEISHU_APP_SECRET` | 同一页面的 App Secret |
-| `FEISHU_FOLDER_TOKEN` | 打开飞书云盘原始文件夹，复制地址 `/drive/folder/` 后、问号前的一段字符，勿填整个分享链接 |
+发布、修改或删除正式版本会触发同步。仅增删附件时，若未触发工作流，每 3 小时的定时检查也会更新目录。需要立即更新时，在[同步记录](https://github.com/OVPxSLIxOJ/joke-library/actions/workflows/pages.yml)点 **Run workflow**，选择 **main**。等待 build 和 deploy 都成功后刷新网站。
 
-## 日常上传与下架
+## 下架与隐私
 
-上传原格式 PDF、PPT、PPTX、DOC 或 DOCX，使用一级子文件夹名作为课程名。根目录的文件归入「通用资料」。将准备公开的文件设为「互联网获得链接的人可阅读」。只应对完全用于公开分享的目录批量设定此权限，子文件夹和文件通常会继承。私有、组织内可见、可编辑的文件及快捷方式不进入目录。请勿将姓名、学号等个人信息写在公开文件名和课程名中。
+在「管理资料」中编辑对应版本并删除附件，保存后检查原下载链接和同步结果。同步失败时保留上次成功发布的目录。删除附件无法收回他人已经保存的副本。重新上传会生成新的附件 ID，原收藏不会指向新文件。
 
-默认每 3 小时检查一次，可手动触发。工作流通过应用身份查询文件名、更新时间、分享权限与原文链接，生成站点目录，原文件留在飞书。目录不写回 Git。每次全量检查消耗飞书 API 调用额度。GitHub 可能延迟执行，[公开仓库连续 60 天没有活动会停用定时工作流](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+网站与原件均公开，无需邀请码。只上传有权公开的文件，先移除姓名、学号、批注和文档属性中的隐私信息。不要把资料、访问令牌或个人信息写进仓库代码或 Issue。
 
-下架时先在飞书关闭公开分享，再手动同步。同步失败时旧目录可能继续展示，需在 Actions 检查运行记录。若飞书有外部分享限制，不要绕开组织策略。仅将允许完全公开的资料放入专用目录。
+## 运行方式
 
-## 本地检查
+GitHub Actions 使用运行时的只读仓库令牌分页读取正式版本和附件信息，按附件 ID 去重。每次从 main 构建，只将网页和生成的目录部署到 GitHub Pages，原文件留在 Releases。网页不需要 API 密钥，也不会为每位访客单独请求 GitHub API。
 
-使用 Node.js 24 运行 `node --test sync.test.mjs`。未配置凭据时，仓库中只有空目录，直接打开 `site/index.html` 可查看界面。
+定时任务可能延迟，[公开仓库连续 60 天没有活动时 GitHub 会暂停定时工作流](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。可在 Actions 页面重新启用。使用 Node.js 24 在仓库根目录运行 `node --test` 检查同步规则，运行 `node sync.mjs` 读取公开资料并生成本地目录，再打开 `site/index.html` 预览。

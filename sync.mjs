@@ -1,93 +1,55 @@
 import {writeFileSync} from 'node:fs';
-import {setTimeout as sleep} from 'node:timers/promises';
 
+const repo = 'OVPxSLIxOJ/joke-library';
 const formats = {pdf:'PDF', ppt:'PPT', pptx:'PPT', doc:'Word', docx:'Word'};
 
-async function api(path, headers) {
-  const response = await fetch('https://open.feishu.cn/open-apis/' + path, {
-    headers, redirect: 'error', signal: AbortSignal.timeout(20000)
-  });
-  if (!response.ok) throw Error('飞书请求失败，HTTP ' + response.status);
-  const result = await response.json();
-  if (result.code !== 0) throw Error('飞书接口错误，代码 ' + Number(result.code));
-  return result;
+async function* list(path) {
+  const headers = {Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2026-03-10'};
+  if (process.env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
+  for (let page = 1; ; page++) {
+    const url = 'https://api.github.com/repos/' + repo + '/releases' + path + '?per_page=100&page=' + page;
+    const response = await fetch(url, {headers, redirect:'error', signal:AbortSignal.timeout(30000)});
+    if (!response.ok) throw Error('GitHub 请求失败，HTTP ' + response.status);
+    const data = await response.json();
+    if (!Array.isArray(data)) throw Error('GitHub 列表格式异常');
+    yield* data;
+    if (data.length < 100) return;
+  }
 }
 
-export async function catalog(root, get) {
-  if (!/^[a-zA-Z0-9_-]+$/.test(root)) throw Error('请检查文件夹 token。');
-  const folders = new Map([[root, '通用资料']]);
+export async function catalog() {
   const files = new Map();
-  for (const [folder, subject] of folders) {
-    const params = new URLSearchParams({folder_token: folder, page_size:'100'});
-    const pages = new Set();
-    while (true) {
-      const page = await get('drive/v1/files?' + params);
-      if (!Array.isArray(page.files)) throw Error('文件列表格式异常');
-      for (const item of page.files) {
-        const {type, token, name} = item;
-        if (!token || !name || !/^[a-zA-Z0-9_-]+$/.test(token)) continue;
-        if (type === 'folder' && !folders.has(token)) {
-          folders.set(token, folder === root ? name : subject);
-          continue;
-        }
-        const ext = name.match(/\.(pdf|pptx?|docx?)$/i)?.[1].toLowerCase();
-        if (type !== 'file' || !ext || files.has(token)) continue;
-        const permissions = await get('drive/v1/permissions/' + token + '/public?type=file');
-        const policy = permissions.permission_public;
-        if (!policy) throw Error('无法确认文件分享权限。');
-        if (policy.external_access !== true || policy.link_share_entity !== 'anyone_readable') continue;
-        const url = new URL(item.url);
-        if (url.protocol !== 'https:' || url.username || url.password || url.port ||
-            !/^(?:[a-z0-9-]+\.)*feishu\.cn$/.test(url.hostname)) throw Error('文件链接不是飞书地址。');
-        const stamp = Number(item.modified_time || item.created_time);
-        if (!Number.isFinite(stamp) || stamp <= 0) throw Error('文件日期无效。');
-        const date = new Date(stamp * 1000 + 8 * 3600000).toISOString().slice(0, 10);
-        files.set(token, {id:token, title:name.slice(0, -ext.length - 1) || name,
-          subject, format:formats[ext], date, url:url.origin + url.pathname});
+  for await (const release of list('')) {
+    if (release.draft !== false || release.prerelease !== false || !release.published_at) continue;
+    if (!Number.isSafeInteger(release.id)) throw Error('版本编号异常');
+    const subject = release.name?.trim() || release.tag_name;
+    for await (const asset of list('/' + release.id + '/assets')) {
+      const {id, name, state, browser_download_url} = asset;
+      const ext = name.match(/\.(pdf|pptx?|docx?)$/i)?.[1].toLowerCase();
+      if (state !== 'uploaded' || !ext || files.has(id)) continue;
+      if (!Number.isSafeInteger(id)) throw Error('附件编号异常');
+      const url = new URL(browser_download_url);
+      if (!url.href.startsWith('https://github.com/' + repo + '/releases/download/') ||
+          url.search || url.hash || !url.pathname.toLowerCase().endsWith('.' + ext)) {
+        throw Error('附件链接不属于本仓库的发布文件');
       }
-      if (!page.has_more) break;
-      if (!page.next_page_token || pages.has(page.next_page_token)) throw Error('飞书分页异常。');
-      pages.add(page.next_page_token);
-      params.set('page_token', page.next_page_token);
+      const stamp = Date.parse(asset.updated_at || asset.created_at);
+      if (!Number.isFinite(stamp)) throw Error('附件日期异常');
+      const date = new Date(stamp + 8 * 3600000).toISOString().slice(0, 10);
+      const title = (asset.label?.trim() || name).replace(/\.(pdf|pptx?|docx?)$/i,'') || name;
+      files.set(id, {id:'github-' + id, title, subject, format:formats[ext], date, url:url.href});
     }
   }
   return [...files.values()];
 }
 
-export async function accessToken(client_id, client_secret) {
-  const response = await fetch('https://accounts.feishu.cn/oauth/v3/token', {
-    method:'POST', redirect:'error', signal:AbortSignal.timeout(20000),
-    body:new URLSearchParams({grant_type:'client_credentials', client_id, client_secret, scope:'drive:drive:readonly'})
-  });
-  const auth = await response.json();
-  if (!response.ok || auth.error || typeof auth.access_token !== 'string' || !auth.access_token) {
-    const reason = Number.isInteger(auth.code) ? '代码 ' + auth.code : 'HTTP ' + response.status;
-    throw Error('飞书应用认证失败，' + reason);
-  }
-  return auth.access_token;
-}
-
-async function sync() {
-  const {FEISHU_APP_ID:app_id, FEISHU_APP_SECRET:app_secret, FEISHU_FOLDER_TOKEN:folder} = process.env;
-  if (!app_id && !app_secret && !folder) {
-    console.log('未配置飞书，使用空目录。');
-    return;
-  }
-  if (!app_id || !app_secret || !folder) throw Error('请补齐三个飞书 Secrets。');
-  const headers = {Authorization:'Bearer ' + await accessToken(app_id, app_secret)};
-  const items = await catalog(folder.trim(), async path => {
-    await sleep(220);
-    return (await api(path, headers)).data;
-  });
-  writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) + ';\n');
-  console.log('已生成公开资料目录，共 %d 份。', items.length);
-}
-
 if (import.meta.main) {
-  try { await sync(); }
-  catch (error) {
-    // 公开运行日志不能包含飞书返回的正文、链接或访问令牌。
-    console.error(error.constructor === Error ? error.message : '同步失败，请检查网络、权限和飞书配置。');
+  try {
+    const items = await catalog();
+    writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) + ';\n');
+    console.log('已生成公开资料目录，共 %d 份。', items.length);
+  } catch (error) {
+    console.error(error.constructor === Error ? error.message : '无法生成目录，请检查网络和版本信息。');
     process.exitCode = 1;
   }
 }

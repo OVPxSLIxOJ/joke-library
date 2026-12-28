@@ -71,7 +71,7 @@ function render() {
     const open = card.querySelector('.open');
     open.textContent = item.title;
     open.href = item.url;
-    open.title = '在飞书中打开 ' + item.title;
+    open.title = '从 GitHub 下载 ' + item.title;
     const save = card.querySelector('.save');
     function mark() {
       const active = favorites.has(item.id);
@@ -160,9 +160,9 @@ dialog.onclick = e => {
 };
 $('#about').onclick = () => {
   show('关于本站', 'Joke Library');
-  add(body, 'p', '按课程或文件格式筛选，点击标题前往飞书阅读。按 / 可以直接搜索。');
+  add(body, 'p', '按课程或文件格式筛选，点击标题下载原文件。按 / 可以直接搜索。');
   add(body, 'h3', '阅读和下载');
-  add(body, 'p', '资料按更新时间排列。原文件保存在飞书云盘，能否下载取决于文件的分享权限。');
+  add(body, 'p', '资料按更新时间排列。原文件保存在 GitHub Releases，下载后可用相应的阅读器或办公软件打开。');
   add(body, 'h3', '收藏与隐私');
   add(body, 'p', '收藏、视图和深色模式只保存在当前浏览器中，清除网站数据后会丢失。');
 };
