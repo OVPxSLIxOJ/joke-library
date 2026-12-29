@@ -1,6 +1,31 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {catalog} from './sync.mjs';
+import {folderList, pathName, changeLayout} from './folders.mjs';
+
+const hierarchy = {folders:['大一','大一/数学','大一/数学/课件','大二'], files:{}};
+const docs = [{id:'github-1',subject:'大一/数学/课件'}, {id:'github-2',subject:'大一/数学分析'}];
+
+test('多级路径包含每一级，不能穿越目录或合并同名文件夹', () => {
+  assert.equal(pathName(' 大一 / 数学 / 课件 '),'大一/数学/课件');
+  for (const path of ['a/../b','/x','a//b','a\\b','a/','x/\u202Ey']) assert.throws(()=>pathName(path));
+  assert.deepEqual(folderList({folders:['大一/数学/课件'],files:{}},[]),['大一','大一/数学','大一/数学/课件']);
+  assert.throws(()=> changeLayout(hierarchy,docs,{op:'create',to:'大一/数学'}));
+  assert.throws(()=> changeLayout(hierarchy,docs,{op:'remove',from:'大一/数学'}));
+  assert.throws(()=> changeLayout(hierarchy,docs,{op:'rename',from:'大一',to:'大二'}));
+});
+
+test('重命名与移动只影响目标子树，保留 ID 与空文件夹',()=>{
+  const renamed = changeLayout(hierarchy,docs,{op:'rename',from:'大一/数学',to:'大一/高数'});
+  assert.equal(renamed.files['github-1'],'大一/高数/课件');
+  assert.ok(!renamed.files['github-2']);
+  const moved = changeLayout(renamed,docs,{op:'move',id:'github-1',to:'大二'});
+  assert.equal(moved.files['github-1'],'大二');
+  assert.ok(moved.folders.includes('大一/高数/课件'));
+  assert.throws(()=>changeLayout(moved,docs,{op:'move',id:'github-404',to:'大二'}));
+  assert.throws(()=>changeLayout(moved,docs,{op:'move',id:'github-1',to:'未知'}));
+  assert.ok(!changeLayout(moved,docs,{op:'remove',from:'大一/高数/课件'}).folders.includes('大一/高数/课件'));
+});
 
 const repo = 'OVPxSLIxOJ/joke-library';
 const date = '2026-01-01T16:30:00Z';

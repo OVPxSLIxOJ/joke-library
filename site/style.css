@@ -28,7 +28,7 @@ nav { height:100%; gap:38px; font-size:14px; color:var(--secondary) }
 nav a,nav button { position:relative; display:grid; place-items:center; height:100%; white-space:nowrap }
 nav [aria-current=page] { color:var(--ink); font-weight:600 }
 nav [aria-current=page]::after { content:""; position:absolute; inset:auto 0 -1px; height:2px; background:currentColor }
-#about svg,.compact { display:none }
+#about svg { display:none }
 .actions { justify-content:flex-end; gap:15px; min-width:163px }
 .divider { height:16px; width:1px; background:var(--line) }
 .icon { width:40px; height:40px; justify-content:center; border-radius:50%; flex:none }
@@ -45,8 +45,8 @@ kbd { font:14px/20px Arial,sans-serif; width:21px; flex:none; background:var(--p
 form:focus-within kbd,form:has(input:not(:placeholder-shown)) kbd { visibility:hidden }
 .toolbar { justify-content:space-between; gap:18px; padding-bottom:19px; border-bottom:1px solid var(--line); color:var(--secondary); font-size:14px }
 #categories { flex-wrap:wrap; gap:5px }
-#categories button { padding:8px 17px; border-radius:24px; white-space:nowrap; line-height:20px }
-#categories [aria-pressed=true],.primary { background:var(--ink); color:var(--paper) }
+#categories a { padding:8px 17px; border-radius:24px; white-space:nowrap; line-height:20px }
+#categories [aria-current=page],.primary { background:var(--ink); color:var(--paper) }
 .controls { gap:23px }
 .filter { position:relative }
 .filter svg { position:absolute; width:15px; right:0; pointer-events:none }
@@ -92,7 +92,7 @@ time { color:var(--quiet); font-variant-numeric:tabular-nums; letter-spacing:.02
 #cards:not(.list) time::before { content:"·"; margin:0 9px }
 @media(hover:hover) {
   nav a:hover,nav button:hover,.filter:hover,footer button:hover { color:var(--ink) }
-  .icon:hover,#categories button[aria-pressed=false]:hover { background:var(--soft); color:var(--ink) }
+  .icon:hover,#categories a[aria-current=false]:hover { background:var(--soft); color:var(--ink) }
   .open:hover { text-decoration:underline; text-underline-offset:.23em; text-decoration-thickness:1px }
   .primary:hover,#share:hover { opacity:.7 }
 }
@@ -121,7 +121,7 @@ dialog input { padding:12px; border-radius:6px; background:var(--soft); margin-t
   .intro { margin:46px auto 32px }
   h1 { font-size:36px }
   #categories { gap:1px }
-  #categories button { padding-inline:11px }
+  #categories a { padding-inline:11px }
   .list .card { column-gap:12px; grid-template-columns:34px minmax(0,1fr) 15% 16% 40px 40px }
   .card h2 { font-size:16px }
   #cards:not(.list) { grid-template-columns:repeat(2,minmax(0,1fr)) }
@@ -130,8 +130,7 @@ dialog input { padding:12px; border-radius:6px; background:var(--soft); margin-t
   .top { height:66px }
   nav { gap:22px }
   .actions { min-width:0 }
-  #categories { display:none }
-  .compact { display:flex }
+  #categories a { padding-inline:9px }
   .controls { flex:1; gap:14px }
   .views { margin-left:auto }
   .toolbar { gap:23px; padding-bottom:12px; color:var(--ink) }
@@ -184,7 +183,44 @@ dialog input { padding:12px; border-radius:6px; background:var(--soft); margin-t
   .list .card { grid-template-columns:37px minmax(0,1fr) 34px 34px }
   .card h2 { font-size:14px }
   .card .icon { width:34px }
-  .toolbar { gap:9px }
+  .toolbar { gap:7px }
   #about,#share,#theme { width:34px }
   nav { gap:4px }
+}
+
+#categories[hidden] { display:none }
+#categories a { font-weight:500 }
+.controls { margin-left:auto }
+#crumbs:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:14px; margin:22px 0 }
+#crumbs a,#crumbs span { color:var(--secondary) }
+#crumbs a:hover { text-decoration:underline }
+#crumbs strong,#crumbs a,.meta span { overflow-wrap:anywhere; min-width:0 }
+.meta span { padding-right:10px }
+#folders:not(:empty) { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr)); gap:14px; margin:24px 0 }
+#folders a { display:flex; align-items:center; gap:14px; padding:20px; border:1px solid var(--line); border-radius:12px }
+#folders a:hover { background:var(--soft); border-color:var(--quiet) }
+#folders svg { width:24px; height:24px; stroke-width:1.5 }
+#folders strong { font-size:16px; font-weight:600; overflow-wrap:anywhere }
+#folders span { margin-left:auto; color:var(--quiet); white-space:nowrap; font-size:13px }
+@media(max-width:800px) {
+  .controls { flex:0 0 auto }
+  .list .meta { flex-wrap:wrap }
+  .list time::before { display:none }
+  .meta span { padding-right:8px }
+}
+@media(max-width:480px) {
+  .toolbar { flex-wrap:wrap; gap:6px }
+  #categories { gap:0 }
+  #categories a { padding:7px 8px }
+  .controls { gap:8px }
+  #folders:not(:empty) { margin:16px 0; gap:10px }
+  #folders a { padding:16px }
+  #crumbs:not([hidden]) { gap:8px; margin:18px 0 }
+}
+@media(max-width:370px) {
+  .toolbar { font-size:13px }
+  #format { width:69px; padding-right:14px }
+  #categories a { padding-inline:5px }
+  .views { gap:0 }
+  .controls { gap:5px }
 }

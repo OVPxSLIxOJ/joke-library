@@ -46,15 +46,15 @@
       <h1><span id="heading">学习资料库</span><sup id="count" aria-live="polite"></sup></h1>
       <form role="search">
         <svg><use href="#search"/></svg>
-        <input id="query" type="search" placeholder="搜索资料或课程" aria-label="搜索资料" aria-keyshortcuts="/" autocomplete="off">
+        <input id="query" type="search" placeholder="搜索资料或文件夹" aria-label="搜索资料" aria-keyshortcuts="/" autocomplete="off">
         <kbd aria-hidden="true">/</kbd>
       </form>
     </section>
     <div class="toolbar">
-      <div id="categories" role="group" aria-label="课程分类"></div>
-      <label class="filter compact">
-        <select id="subject" aria-label="课程分类"></select><svg><use href="#arrow"/></svg>
-      </label>
+      <div id="categories" role="group" aria-label="浏览方式">
+        <a id="by-folder" href="#library">文件夹</a>
+        <a id="all-files" href="#files">全部文件</a>
+      </div>
       <div class="controls">
         <label class="filter">
           <select aria-label="文件格式" id="format">
@@ -69,6 +69,9 @@
     </div>
     <section aria-label="资料列表">
       <div class="status" aria-live="polite" id="status"></div>
+      <div id="crumbs" aria-label="目录路径" role="navigation" hidden></div>
+      <div id="folders"></div>
+      <template id="folder-mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 9h20"/></svg></template>
       <div id="cards"></div>
       <div class="empty" hidden>
         <svg><use href="#search"/></svg><h2></h2><p></p>

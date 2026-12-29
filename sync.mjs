@@ -1,11 +1,12 @@
-import {writeFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {folderList,pathName} from './folders.mjs';
 
-const repo = 'OVPxSLIxOJ/joke-library';
+export const repo = 'OVPxSLIxOJ/joke-library';
 const formats = {pdf:'PDF', ppt:'PPT', pptx:'PPT', doc:'Word', docx:'Word'};
 
-async function* list(path) {
+async function* list(path, token) {
   const headers = {Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2026-03-10'};
-  if (process.env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN;
+  if (token) headers.Authorization = 'Bearer ' + token;
   for (let page = 1; ; page++) {
     const url = 'https://api.github.com/repos/' + repo + '/releases' + path + '?per_page=100&page=' + page;
     const response = await fetch(url, {headers, redirect:'error', signal:AbortSignal.timeout(30000)});
@@ -17,13 +18,15 @@ async function* list(path) {
   }
 }
 
-export async function catalog() {
+export async function catalog(token) {
   const files = new Map();
-  for await (const release of list('')) {
+  for await (const release of list('', token)) {
     if (release.draft !== false || release.prerelease !== false || !release.published_at) continue;
     if (!Number.isSafeInteger(release.id)) throw Error('版本编号异常');
-    const subject = release.name?.trim() || release.tag_name;
-    for await (const asset of list('/' + release.id + '/assets')) {
+    let subject;
+    try { subject = pathName(release.name?.trim() || release.tag_name); }
+    catch { subject = '未分类'; }
+    for await (const asset of list('/' + release.id + '/assets', token)) {
       const {id, name, state, browser_download_url} = asset;
       const ext = name.match(/\.(pdf|pptx?|docx?)$/i)?.[1].toLowerCase();
       if (state !== 'uploaded' || !ext || files.has(id)) continue;
@@ -45,8 +48,11 @@ export async function catalog() {
 
 if (import.meta.main) {
   try {
-    const items = await catalog();
-    writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) + ';\n');
+    const items = await catalog(process.env.GITHUB_TOKEN);
+    const layout = JSON.parse(readFileSync(new URL('./folders.json', import.meta.url),'utf8'));
+    const folders = folderList(layout,items);
+    writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) +
+      ';\nconst folders = ' + JSON.stringify(folders) + ';\n');
     console.log('已生成公开资料目录，共 %d 份。', items.length);
   } catch (error) {
     console.error(error.constructor === Error ? error.message : '无法生成目录，请检查网络和版本信息。');
