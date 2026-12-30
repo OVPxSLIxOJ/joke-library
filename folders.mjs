@@ -14,7 +14,11 @@ export function inside(path, folder) {
 
 export function folderList(layout, docs) {
   const paths = new Set();
-  for (const item of docs) item.subject = pathName(layout.files[item.id] ?? item.subject);
+  for (const item of docs) {
+    item.subject = pathName(layout.files[item.id] ?? item.subject);
+    const title = layout.titles?.[item.id]?.trim();
+    if (title) item.title = title;
+  }
   for (const path of [...layout.folders, ...docs.map(item=>item.subject)]) {
     const levels = pathName(path).split('/');
     for (let i=1; i<=levels.length; i++) paths.add(levels.slice(0,i).join('/'));
@@ -48,5 +52,5 @@ export function changeLayout(layout, docs, {op, from, to, id}) {
       for (const doc of docs) if (inside(doc.subject,from)) files[doc.id] = rename(doc.subject);
     } else throw Error('无法识别该操作。');
   }
-  return {folders:folderList({folders,files},[]),files};
+  return {...layout,folders:folderList({folders,files},[]),files};
 }

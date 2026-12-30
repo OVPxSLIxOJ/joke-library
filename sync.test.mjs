@@ -27,6 +27,14 @@ test('重命名与移动只影响目标子树，保留 ID 与空文件夹',()=>{
   assert.ok(!changeLayout(moved,docs,{op:'remove',from:'大一/高数/课件'}).folders.includes('大一/高数/课件'));
 });
 
+test('移动资料保留按附件 ID 指定的中文标题，不影响同名文件',()=>{
+  const titles = {'github-1':'高等数学 上册'};
+  const items = docs.map(doc=>({...doc,title:'default'}));
+  const moved = changeLayout({...hierarchy,titles},items,{op:'move',id:'github-1',to:'大二'});
+  assert.deepEqual(moved.titles,titles);
+  assert.deepEqual(items.map(item=>item.title),['高等数学 上册','default']);
+});
+
 const repo = 'OVPxSLIxOJ/joke-library';
 const date = '2026-01-01T16:30:00Z';
 const release = {id:7, name:'物理', tag_name:'physics-1', draft:false, prerelease:false, published_at:date};
