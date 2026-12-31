@@ -2,9 +2,9 @@
 
 [返回首页](README.md)　·　[手机上传](CONTRIBUTING.md)　·　[发行版与草稿](https://github.com/OVPxSLIxOJ/joke-library/releases)　·　[同步记录](https://github.com/OVPxSLIxOJ/joke-library/actions/workflows/pages.yml)
 
-## 在站长电脑上发布一批资料
+## 在电脑上发布一批资料
 
-电脑上的管理程序只供站长使用，启动文件单独保存在站长电脑里。换了电脑或手边只有手机，可以直接用[GitHub 网页上传](CONTRIBUTING.md)。
+站长和有写入权限的协作者可以分别在自己的电脑上启动管理程序。协作者请先看[首次安装步骤](CONTRIBUTING.md#在自己的电脑上使用管理页)。手边只有手机时，可以直接用[GitHub 网页上传](CONTRIBUTING.md#用-github-网页上传)。
 
 1. **启动。** 在原来的项目文件夹里双击 `打开资料管理.cmd`，保留弹出的命令窗口。浏览器没有自动打开时，复制窗口里以 `http://127.0.0.1:` 开头的完整网址，在同一台电脑上打开。每次启动的地址可能不同。
 2. **登录。** 点「使用 GitHub 登录」，再点「打开 GitHub 验证」。只在 [GitHub 验证页](https://github.com/login/device) 输入本次管理页显示的设备码。核对账号和应用后确认，返回管理页。不要把设备码发给任何人。
@@ -53,11 +53,11 @@
 
 只需要下载资料的同学，直接发[网站链接](https://ovpxslixoj.github.io/joke-library/)即可。
 
-**个人仓库的协作者也能修改仓库文件。** 请只邀请可信任、确实需要发布资料的人。加入 GitHub 仓库不会获得站长本机管理页的登录权限。
+**个人仓库的协作者也能修改仓库文件和发行版。** 本机管理页把永久删除原件留给站长，但无法限制协作者直接在 GitHub 上的操作。请只邀请可信任、确实需要发布资料的人。
 
 1. 用站长账号打开[仓库](https://github.com/OVPxSLIxOJ/joke-library)，依次点 **Settings（设置）→ Collaborators（协作者）→ Add people（添加人员）**。
-2. 输入对方的 GitHub 用户名，核对账号后发出邀请。对方接受后，把[协作者指南](CONTRIBUTING.md)发给对方。
-3. 合作结束后，在同一页检查并移除不再需要的访问权限。不要共用密码、设备码或登录会话。
+2. 输入对方的 GitHub 用户名，核对账号后发出邀请。对方接受后，私下提供 `Joke-Library-Manager.zip` 和[协作者指南](CONTRIBUTING.md)。只发管理包，不要打包整个工作区。对方用自己的账号验证，不需要你的密码或设备码。
+3. 合作结束后，在同一页移除协作者。管理程序会在下一次读取目录或修改资料时重新核验写入权限。已经下载的资料不会随权限撤销而消失。
 
 [GitHub 协作者权限说明](https://docs.github.com/zh/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository) · [邀请步骤](https://docs.github.com/zh/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/inviting-collaborators-to-a-personal-repository)
 
