@@ -18,7 +18,7 @@ async function* list(path, token) {
   }
 }
 
-export async function catalog(token) {
+export async function catalog(token, details=false) {
   const files = new Map();
   for await (const release of list('', token)) {
     if (release.draft !== false || release.prerelease !== false || !release.published_at) continue;
@@ -40,17 +40,23 @@ export async function catalog(token) {
       if (!Number.isFinite(stamp)) throw Error('附件日期异常');
       const date = new Date(stamp + 8 * 3600000).toISOString().slice(0, 10);
       const title = (asset.label?.trim() || name).replace(/\.(pdf|pptx?|docx?)$/i,'') || name;
-      files.set(id, {id:'github-' + id, title, subject, format:formats[ext], date, url:url.href});
+      files.set(id, {id:'github-' + id, title, subject, format:formats[ext], date, url:url.href,
+        ...(details ? {digest:asset.digest,size:asset.size,ext} : {})});
     }
   }
   return [...files.values()];
 }
 
+export function publicIndex(layout,docs) {
+  const folders=folderList(layout,docs);
+  return {items:docs.filter(d=>!layout.trash?.[d.id]),folders};
+}
+
 if (import.meta.main) {
   try {
-    const items = await catalog(process.env.GITHUB_TOKEN);
+    const docs = await catalog(process.env.GITHUB_TOKEN);
     const layout = JSON.parse(readFileSync(new URL('./folders.json', import.meta.url),'utf8'));
-    const folders = folderList(layout,items);
+    const {items,folders} = publicIndex(layout,docs);
     writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) +
       ';\nconst folders = ' + JSON.stringify(folders) + ';\n');
     console.log('已生成公开资料目录，共 %d 份。', items.length);

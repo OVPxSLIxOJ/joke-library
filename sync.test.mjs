@@ -1,10 +1,36 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {catalog} from './sync.mjs';
+import {catalog, publicIndex} from './sync.mjs';
 import {folderList, pathName, changeLayout} from './folders.mjs';
 
 const hierarchy = {folders:['大一','大一/数学','大一/数学/课件','大二'], files:{}};
 const docs = [{id:'github-1',subject:'大一/数学/课件'}, {id:'github-2',subject:'大一/数学分析'}];
+
+test('批量移动、下架、恢复不改变附件，公开索引完全排除回收站',()=>{
+  const ids=docs.map(d=>d.id);
+  const moved=changeLayout(hierarchy,structuredClone(docs),{op:'move',ids,to:'大二'});
+  assert.deepEqual(Object.values(moved.files),['大二','大二']);
+  const hidden=changeLayout(moved,structuredClone(docs),{op:'trash',ids});
+  assert.deepEqual(publicIndex(hidden,structuredClone(docs)).items,[]);
+  for(const op of ['move','trash']) assert.throws(()=>changeLayout(hidden,structuredClone(docs),{op,ids,to:'大一'}));
+  const restored=changeLayout(hidden,structuredClone(docs),{op:'restore',ids:[ids[0]]});
+  assert.deepEqual(publicIndex(restored,structuredClone(docs)).items,[{id:ids[0],subject:'大二'}]);
+  for(const bad of [[],[ids[0],ids[0]],[ids[0],'github-404'],['__proto__']])
+    assert.throws(()=>changeLayout(hierarchy,structuredClone(docs),{op:'trash',ids:bad}));
+  assert.throws(()=>publicIndex({...hidden,trash:[]},structuredClone(docs)));
+});
+
+test('移动整棵目录，包括空文件夹和待恢复资料，拒绝循环与合并',()=>{
+  const from='大一/数学', op='relocate';
+  const layout={...hierarchy,folders:[...hierarchy.folders,from+'/空'],trash:{'github-1':'2026-12-01T00:00:00.000Z'}};
+  for(const to of [from,from+'/空','未知','大一']) assert.throws(()=>changeLayout(layout,structuredClone(docs),{op,from,to}));
+  const moved=changeLayout(layout,structuredClone(docs),{op,from,to:'大二'});
+  assert.ok(moved.folders.includes('大二/数学/空'));
+  assert.equal(moved.files['github-1'],'大二/数学/课件');
+  assert.ok(!moved.files['github-2']);
+  assert.deepEqual(moved.trash,layout.trash);
+  assert.ok(changeLayout(moved,structuredClone(docs),{op,from:'大二/数学',to:''}).folders.includes('数学/空'));
+});
 
 test('多级路径包含每一级，不能穿越目录或合并同名文件夹', () => {
   assert.equal(pathName(' 大一 / 数学 / 课件 '),'大一/数学/课件');
