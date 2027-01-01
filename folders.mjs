@@ -24,7 +24,7 @@ export function folderList(layout, docs) {
     const title = layout.titles?.[item.id]?.trim();
     if (title) item.title = title;
   }
-  for (const path of [...layout.folders, ...docs.map(item=>item.subject)]) {
+  for (const path of [...layout.folders, ...docs.filter(item=>!layout.trash?.[item.id]).map(item=>item.subject)]) {
     const levels = pathName(path).split('/');
     for (let i=1; i<=levels.length; i++) paths.add(levels.slice(0,i).join('/'));
   }
@@ -41,9 +41,49 @@ export function selection(layout,docs,ids,trashed) {
   });
 }
 
-export function changeLayout(layout, docs, {op, from, to, id, ids=[id]}) {
+function selectedRoots(roots,folders) {
+  if(!Array.isArray(roots)||!roots.length||new Set(roots).size!==roots.length||
+      roots.some(root=>!folders.includes(root)))throw Error('请刷新后重新选择文件夹。');
+  return roots.filter(root=>!roots.some(parent=>parent!==root && inside(root,parent)));
+}
+
+export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots}) {
   let folders = folderList(layout,docs);
   const files = {...layout.files};
+  let folderTrash=layout.folderTrash||[];
+  if(op==='trashFolders'){
+    const selected=selectedRoots(roots,folders);
+    const trash={...layout.trash}, at=new Date().toISOString();
+    const entries=selected.map(root=>{
+      const paths=folders.filter(p=>inside(p,root));
+      const ids=[];
+      for(const item of docs){
+        if(trash[item.id]||!inside(item.subject,root))continue;
+        trash[item.id]=at;
+        files[item.id]=item.subject;
+        ids.push(item.id);
+      }
+      return {root,paths,ids,at};
+    });
+    folders=folders.filter(p=>!selected.some(root=>inside(p,root)));
+    return {...layout,files,folders,trash,folderTrash:[...entries,...folderTrash]};
+  }
+  if(op==='restoreFolders'){
+    if(!Array.isArray(roots)||!roots.length||new Set(roots).size!==roots.length||
+        roots.some(i=>!Number.isSafeInteger(i)||!folderTrash[i]))throw Error('请重新选择待恢复的文件夹。');
+    const trash={...layout.trash};
+    const known=new Set(docs.map(d=>d.id));
+    for(const i of roots){
+      const entry=folderTrash[i];
+      folders.push(...entry.paths);
+      for(const id of entry.ids){
+        if(known.has(id)&&trash[id]===entry.at)delete trash[id];
+      }
+    }
+    folderTrash=folderTrash.filter((_,i)=>!roots.includes(i));
+    const next={...layout,folders,trash,folderTrash};
+    return {...next,folders:folderList(next,docs)};
+  }
   if (op==='trash'||op==='restore') {
     const trash={...layout.trash};
     const stamp=new Date().toISOString();
@@ -51,12 +91,37 @@ export function changeLayout(layout, docs, {op, from, to, id, ids=[id]}) {
       if(op==='restore')delete trash[item.id];
       else trash[item.id]=stamp;
     }
-    return {...layout,folders,trash};
+    const next={...layout,folders,trash};
+    if(op==='restore'&&folderTrash.length){
+      const restored=new Set(ids);
+      next.folderTrash=folderTrash.map(entry=>({...entry,ids:entry.ids.filter(id=>!restored.has(id))}));
+    }
+    return {...next,folders:folderList(next,docs)};
   }
-  if (op==='relocate') {
-    if (!folders.includes(from) || (to!=='' && !folders.includes(to)) || inside(to,from))
-      throw Error('请选择其他上级文件夹，不能移入自身或子目录。');
-    to=[to,from.split('/').at(-1)].filter(Boolean).join('/');
+  if (op==='moveFolders'||op==='relocate'||op==='rename') {
+    const selected=selectedRoots(op==='moveFolders'?roots:[from],folders);
+    if(op==='rename'){
+      to=pathName(to);
+      if(from.split('/').slice(0,-1).join('/')!==to.split('/').slice(0,-1).join('/'))
+        throw Error('重命名只能修改当前这一级。');
+    }else if((to!==''&&!folders.includes(to))||selected.some(root=>inside(to,root))){
+      throw Error('不能移入自身、子目录或不存在的目录。');
+    }
+    const destinations=selected.map(root=>op==='rename'?to:pathName([to,root.split('/').at(-1)].filter(Boolean).join('/')));
+    if(new Set(destinations).size!==destinations.length || destinations.some(p=>folders.includes(p)))
+      throw Error('目标位置有同名文件夹或已在原位置，请调整选择。');
+    const rename=p=>{
+      const i=selected.findIndex(root=>inside(p,root));
+      return i<0?p:pathName(destinations[i]+p.slice(selected[i].length));
+    };
+    folders=folders.map(rename);
+    for(const doc of docs){
+      const target=rename(doc.subject);
+      if(target!==doc.subject)files[doc.id]=target;
+    }
+    const next={...layout,folders:folderList({folders,files},[]),files};
+    if(folderTrash.length)next.folderTrash=folderTrash.map(entry=>({...entry,root:rename(entry.root),paths:entry.paths.map(rename)}));
+    return next;
   }
   if (op !== 'remove') to = pathName(to);
   if (op === 'move') {
@@ -72,13 +137,6 @@ export function changeLayout(layout, docs, {op, from, to, id, ids=[id]}) {
         throw Error('只能删除空文件夹，请检查子目录、资料和回收站内的资料。');
       }
       folders = folders.filter(p=>p!==from);
-    } else if (op === 'rename'||op==='relocate') {
-      if (folders.includes(to) || inside(to,from) || (op==='rename' && to.split('/').slice(0,-1).join('/') !== from.split('/').slice(0,-1).join('/'))) {
-        throw Error('请选择同级中未使用的名称。');
-      }
-      const rename = p => pathName(to + p.slice(from.length));
-      folders = folders.map(p=>inside(p,from) ? rename(p) : p);
-      for (const doc of docs) if (inside(doc.subject,from)) files[doc.id] = rename(doc.subject);
     } else throw Error('无法识别该操作。');
   }
   return {...layout,folders:folderList({folders,files},[]),files};

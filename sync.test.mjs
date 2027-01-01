@@ -6,6 +6,53 @@ import {folderList, pathName, changeLayout} from './folders.mjs';
 const hierarchy = {folders:['大一','大一/数学','大一/数学/课件','大二'], files:{}};
 const docs = [{id:'github-1',subject:'大一/数学/课件'}, {id:'github-2',subject:'大一/数学分析'}];
 
+test('多选移动保留子目录，父子去重，整批拒绝同名、循环、超深和过期路径',()=>{
+  const paths=['大一/数学/课件','大一/数学','大一/数学分析'];
+  const move=(to,roots=paths)=>changeLayout(hierarchy,structuredClone(docs),{op:'moveFolders',roots,to});
+  const moved=move('大二');
+  assert.deepEqual(Object.values(moved.files),['大二/数学/课件','大二/数学分析']);
+  assert.ok(!moved.folders.includes('大一/数学'));
+  for(const to of ['未知','大一/数学/课件','大一'])assert.throws(()=>move(to));
+  for(const roots of [[],['大一','未知'],['大一','大一'],[''],null])assert.throws(()=>move('大二',roots));
+  for(const [roots,to] of [[['甲/课','乙/课'],'大二'],[['甲/课'],'乙'],[['甲'],'1/2/3/4/5/6/7']])
+    assert.throws(()=>changeLayout({folders:['甲/课','乙/课','大二','1/2/3/4/5/6/7'],files:{}},[],{op:'moveFolders',roots,to}));
+});
+
+test('批量删除文件夹隐藏整棵目录，恢复空目录，先前单独下架的资料仍留在回收站',()=>{
+  const base={...hierarchy,folders:[...hierarchy.folders,'大一/空'],trash:{'github-2':'2026-01-01T00:00:00Z'}};
+  const apply=(layout,op,roots)=>changeLayout(layout,structuredClone(docs),{op,roots});
+  const deleted=apply(base,'trashFolders',['大一/数学','大二','大一']);
+  assert.deepEqual(publicIndex(deleted,structuredClone(docs)),{folders:[],items:[]});
+  assert.equal(deleted.folderTrash.length,2);
+  assert.equal(deleted.trash['github-2'],base.trash['github-2']);
+  for(const bad of [[],[2],[0,0],[-1],['0']])assert.throws(()=>apply(deleted,'restoreFolders',bad));
+  const recovered=apply(deleted,'restoreFolders',[0,1]);
+  assert.ok(recovered.folders.includes('大一/空')&&recovered.folders.includes('大二'));
+  assert.deepEqual(recovered.trash,base.trash);
+  assert.equal(recovered.folderTrash.length,0);
+  assert.deepEqual(publicIndex(recovered,structuredClone(docs)).items.map(i=>i.id),['github-1']);
+});
+
+test('恢复旧文件夹不重新公开后来再次下架的文件',()=>{
+  const change=(l,input)=>changeLayout(l,structuredClone(docs),input);
+  let l=change(hierarchy,{op:'trashFolders',roots:['大一/数学']});
+  l=change(l,{op:'restore',ids:['github-1']});
+  assert.ok(publicIndex(l,structuredClone(docs)).folders.includes('大一/数学/课件'));
+  l=change(l,{op:'trash',ids:['github-1']});
+  l=change(l,{op:'restoreFolders',roots:[0]});
+  assert.ok(l.trash['github-1']);
+});
+
+test('移动上级目录后仍可恢复删除的子目录及其内容',()=>{
+  const change=(l,input)=>changeLayout(l,structuredClone(docs),input);
+  let l=change(hierarchy,{op:'trashFolders',roots:['大一/数学']});
+  l=change(l,{op:'moveFolders',roots:['大一'],to:'大二'});
+  assert.equal(l.folderTrash[0].root,'大二/大一/数学');
+  assert.ok(!publicIndex(l,structuredClone(docs)).folders.includes('大二/大一/数学'));
+  l=change(l,{op:'restoreFolders',roots:[0]});
+  assert.equal(publicIndex(l,structuredClone(docs)).items[0].subject,'大二/大一/数学/课件');
+});
+
 test('批量移动、下架、恢复不改变附件，公开索引完全排除回收站',()=>{
   const ids=docs.map(d=>d.id);
   const moved=changeLayout(hierarchy,structuredClone(docs),{op:'move',ids,to:'大二'});
