@@ -1,14 +1,14 @@
 {
   "folders": [
     "czk",
-    "czk/高数",
     "czk/可用",
+    "czk/可用/高数",
     "pym",
     "pym/大物ppt"
   ],
   "files": {
-    "github-965752338": "czk/高数",
-    "github-965750166": "czk/高数"
+    "github-965752338": "czk/可用/高数",
+    "github-965750166": "czk/可用/高数"
   },
   "titles": {
     "github-965750166": "同济高等数学第八版 上册",
