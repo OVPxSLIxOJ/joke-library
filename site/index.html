@@ -8,6 +8,8 @@
   <title>Joke Library · 学习资料库</title>
   <link rel="icon" href="art/logo.svg">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="sorter.css">
+  <script defer src="sorter.js"></script>
   <script defer src="library.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -54,6 +56,7 @@
       <div id="categories" role="group" aria-label="浏览方式">
         <a id="by-folder" href="#library">文件夹</a>
         <a id="all-files" href="#files">全部文件</a>
+        <a id="recent" href="#recent">最近更新</a>
       </div>
       <div class="controls">
         <label class="filter">
@@ -61,6 +64,18 @@
             <option value="">全部格式</option><option>PDF</option><option>PPT</option><option>Word</option>
           </select><svg><use href="#arrow"/></svg>
         </label>
+        <div id="sorting">
+          <label class="filter">
+            <select aria-label="排序方式" id="sort">
+              <option value="default">默认顺序</option>
+              <option value="new">最新优先</option><option value="old">最早优先</option>
+              <option value="name">名称升序</option><option value="reverse">名称降序</option>
+              <option value="big">大到小</option><option value="small">小到大</option>
+              <option value="custom">自定义</option>
+            </select><svg><use href="#arrow"/></svg>
+          </label>
+          <button id="editOrder" class="icon" title="自定义排序" aria-label="自定义排序"><svg viewBox="0 0 24 24"><path d="M6 20V4l-4 4m4-4 4 4M18 4v16l-4-4m4 4 4-4"/></svg></button>
+        </div>
         <div class="views" role="group" aria-label="显示方式">
           <button class="icon" id="rows" aria-label="列表视图"><svg><use href="#list"/></svg></button>
           <button class="icon" id="tiles" aria-label="网格视图"><svg><use href="#grid"/></svg></button>
@@ -83,15 +98,36 @@
   <template id="card">
     <article class="card">
       <div class="cover"><svg><use href="#doc"/></svg><b></b></div>
-      <h2><a class="open" target="_blank" rel="noopener noreferrer"></a></h2>
-      <div class="meta"><span></span><time></time></div>
-      <button class="icon save"><svg><use href="#save"/></svg></button>
-      <svg class="outbound" aria-hidden="true"><use href="#download"/></svg>
+      <h2><a class="open"></a></h2>
+      <div class="meta"><span></span><small></small><time></time></div>
+      <div class="file-actions">
+        <button class="icon save"><svg><use href="#save"/></svg></button>
+        <button class="icon file-share" title="分享资料"><svg><use href="#send"/></svg></button>
+        <a class="icon outbound" target="_blank" rel="noopener noreferrer"><svg><use href="#download"/></svg></a>
+      </div>
     </article>
   </template>
   <dialog aria-labelledby="dialog-title">
     <button class="icon" id="close-dialog" aria-label="关闭"><svg><use href="#close"/></svg></button>
     <div id="dialog-body"></div>
+  </dialog>
+  <dialog id="reader" aria-labelledby="fileTitle">
+    <div class="reader-head">
+      <div><h2 id="fileTitle"></h2><small id="fileInfo"></small></div>
+      <button id="readerShare">分享</button>
+      <a id="original" target="_blank" rel="noopener noreferrer">下载原件</a>
+      <button class="icon" id="readerClose" aria-label="关闭阅读"><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="pages">
+      <button id="prev" aria-label="上一页">‹</button>
+      <input id="pageNum" type="number" min="1" inputmode="numeric" aria-label="跳到页码">
+      <span id="total"></span>
+      <button id="next" aria-label="下一页">›</button>
+      <button id="zoomOut" aria-label="缩小">−</button>
+      <button id="zoom" aria-label="恢复原始比例"></button>
+      <button id="zoomIn" aria-label="放大">+</button>
+    </div>
+    <div id="sheet"><p role="status"></p><img alt="" hidden></div>
   </dialog>
   <noscript>请启用 JavaScript 后浏览资料。</noscript>
 </body>

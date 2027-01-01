@@ -1,0 +1,21 @@
+.sort-box {
+  width:min(560px,94%); padding:20px; font-size:14px; max-height:90dvh;
+  border:1px solid var(--line); border-radius:14px; color:var(--ink); background:var(--paper,var(--bg));
+}
+.sort-box[open] { display:flex; flex-direction:column; gap:12px }
+.sort-box h2,.sort-box p { margin:0 }
+.sort-box h2 { font-size:20px }
+.sort-box p,.sort-box small { color:var(--secondary,var(--dim)); font-size:13px }
+.sort-box>div:not([hidden]) { display:flex; align-items:center; gap:10px }
+.sort-box select { appearance:auto; width:auto; padding:8px; border-radius:6px; background:var(--soft) }
+.sort-box select:last-child { flex:1; min-width:0 }
+.sort-box section { overflow:auto; overscroll-behavior:contain; max-height:50dvh; min-height:44px }
+.sort-row { display:flex; align-items:center; padding:9px 2px; cursor:grab; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+.sort-row:hover { background:var(--soft) }
+.sort-row span,.sort-box>div:last-child button:first-child { margin-right:auto }
+.sort-row small { display:block; font-size:12px; margin-top:4px }
+.sort-box button { min-height:38px; min-width:38px; border-radius:7px; font-size:14px }
+.sort-row button { font-size:19px }
+.sort-row button:disabled { opacity:.3; cursor:default }
+.sort-box button:hover:not(:disabled) { text-decoration:underline }
+.sort-box .sort-save { padding:0 16px; background:var(--ink); color:var(--paper,var(--bg)) }

@@ -8,7 +8,54 @@ const dialog = $('dialog');
 const body = $('#dialog-body');
 const paths = typeof folders === 'undefined' ? [...new Set(library.map(item=>item.subject))] : folders;
 const folderArea = $('#folders');
-let current = '', flat = false;
+let current = '', flat = false, recent = false;
+const sort = $('#sort');
+let custom = read('custom',null);
+sort.value = read('sort','default');
+if (!sort.value || (sort.value==='custom' && !custom)) sort.value='default';
+let mode = sort.value;
+function arrange(list, folder=false, stats) {
+  if (mode==='custom') {
+    const keys = folder ? custom?.folders : custom?.files;
+    if (!Array.isArray(keys)) return list;
+    const rank = new Map(keys.map((key,i)=>[key,i]));
+    const pos = x=>rank.get(folder ? x : x.id) ?? rank.size;
+    return list.sort((a,b)=>pos(a)-pos(b));
+  }
+  if (mode==='name' || mode==='reverse') {
+    const name = x=>folder ? x.split('/').at(-1) : x.title;
+    return list.sort((a,b)=>name(a).localeCompare(name(b),'zh-CN',{numeric:true})*(mode==='name'?1:-1));
+  }
+  if ((!folder || stats) && mode!=='default') {
+    const value = x=>{
+      const item=folder ? stats.get(x) : x;
+      return ['big','small'].includes(mode) ? item.size||0 : item.updated??Date.parse(item.date);
+    };
+    list.sort((a,b)=>(value(b)-value(a))*(['old','small'].includes(mode)?-1:1));
+  }
+  return list;
+}
+function changeMode(value) {
+  mode = sort.value = value;
+  render();
+  write('sort',mode);
+}
+$('#editOrder').onclick = () => editOrder(arrange([...library]),arrange([...paths],true),false,order=>{
+  custom=order;
+  changeMode(order?'custom':'default');
+  write('custom',order);
+});
+sort.onchange = () => {
+  if (sort.value==='custom' && !custom) {
+    sort.value=mode;
+    $('#editOrder').click();
+  } else changeMode(sort.value);
+};
+function sizeText(n) {
+  if (!Number.isFinite(n)) return '';
+  const unit = Math.min(3,Math.max(0,Math.floor(Math.log2(n||1)/10)));
+  return Number((n/1024**unit).toFixed(1))+' '+['B','KB','MB','GB'][unit];
+}
 
 function folderLink(path) {
   return '#library' + (path ? '/' + path.split('/').map(encodeURIComponent).join('/') : '');
@@ -30,20 +77,26 @@ function renderFolders(results, searching) {
   folderArea.replaceChildren();
   if (flat || favoritesOnly || searching) return;
   const prefix = current ? current+'/' : '';
-  const counts = new Map();
+  const stats = new Map(paths.filter(p=>p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))
+    .map(p=>[p,{count:0,size:0,updated:0}]));
   for (const item of results) {
-    const child = item.subject.slice(prefix.length).split('/')[0];
-    counts.set(child,1+(counts.get(child)||0));
+    if (item.subject===current) continue;
+    const entry=stats.get(prefix+item.subject.slice(prefix.length).split('/')[0]);
+    if (!entry) continue;
+    entry.count++;
+    entry.size+=item.size||0;
+    entry.updated=Math.max(entry.updated,item.updated||Date.parse(item.date));
   }
-  for (const path of paths) {
-    if (!path.startsWith(prefix)) continue;
+  const children=arrange([...stats.keys()],true,stats);
+  if (mode==='old') children.sort((a,b)=>Number(!stats.get(a).count)-Number(!stats.get(b).count));
+  for (const path of children) {
     const child = path.slice(prefix.length);
-    if (child.includes('/')) continue;
     const link = add(folderArea,'a','');
     link.href = folderLink(path);
     link.append($('#folder-mark').content.cloneNode(true));
     add(link,'strong',child);
-    add(link,'span',(counts.get(child)||0)+' 份');
+    const info=stats.get(path);
+    add(link,'span',['big','small'].includes(mode)?sizeText(info.size):info.count+' 份');
   }
 }
 
@@ -77,13 +130,15 @@ function show(title, caption) {
 function render() {
   const searching = Boolean(query.value.trim() || format.value);
   const terms = query.value.toLowerCase().trim().split(/\s+/);
-  const results = library.filter(item => {
+  const source = recent ? [...library].sort((a,b)=>(b.updated||Date.parse(b.date))-(a.updated||Date.parse(a.date))).slice(0,20) : library;
+  const results = source.filter(item => {
     if (favoritesOnly && !favorites.has(item.id)) return false;
     if (current && item.subject !== current && !item.subject.startsWith(current+'/')) return false;
     if (format.value && format.value !== item.format) return false;
     const text = [item.title, item.subject, item.format].join(' ').toLowerCase();
     return terms.every(term => text.includes(term));
-  }).sort((a, b) => b.date.localeCompare(a.date));
+  });
+  if (!recent) arrange(results);
   renderFolders(results,searching);
   const visible = flat || favoritesOnly || searching ? results : results.filter(item=>item.subject===current);
   $('#status').textContent = '';
@@ -104,13 +159,25 @@ function render() {
     const card = $('#card').content.firstElementChild.cloneNode(true);
     card.querySelector('b').textContent = item.format === 'Word' ? 'DOC' : item.format;
     card.querySelector('.meta span').textContent = item.subject.replaceAll('/', ' / ');
+    card.querySelector('.meta small').textContent = sizeText(item.size);
     const date = card.querySelector('time');
     date.dateTime = item.date;
     date.textContent = item.date.replaceAll('-', '.');
     const open = card.querySelector('.open');
     open.textContent = item.title;
-    open.href = item.url;
-    open.title = '从 GitHub 下载 ' + item.title;
+    const download = card.querySelector('.outbound');
+    download.href = item.url;
+    download.title = download.ariaLabel = '下载原件 '+item.title;
+    open.href = '#file/'+item.id;
+    open.title = (canRead(item)?'预览 ':'查看资料 ')+item.title;
+    open.onclick = e=>{
+      if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      e.preventDefault();
+      viewFile(item);
+    };
+    const send = card.querySelector('.file-share');
+    send.ariaLabel = '分享 '+item.title;
+    send.onclick = () => share(item);
     const save = card.querySelector('.save');
     function mark() {
       const active = favorites.has(item.id);
@@ -134,24 +201,35 @@ function reset() {
   render();
 }
 function route() {
+  if (reader.open) reader.close();
+  if (dialog.open) dialog.close();
   favoritesOnly = location.hash === '#favorites';
-  flat = location.hash === '#files';
+  recent = location.hash==='#recent';
+  flat = location.hash === '#files' || recent;
+  $('#sorting').hidden = recent;
   current = '';
   if (location.hash.startsWith('#library/')) {
     try { current = decodeURIComponent(location.hash.slice(9)); } catch {}
     if (!paths.includes(current)) current = '';
   }
   $('#categories').hidden = favoritesOnly;
-  $('#all-files').setAttribute('aria-current', flat ? 'page' : 'false');
+  $('#all-files').setAttribute('aria-current', flat && !recent ? 'page' : 'false');
+  $('#recent').setAttribute('aria-current',recent?'page':'false');
   $('#by-folder').setAttribute('aria-current', flat ? 'false' : 'page');
   $('#share').setAttribute('aria-label', current ? '分享当前文件夹' : '分享本站');
   $('#share span').textContent = current ? '分享文件夹' : '分享本站';
   query.placeholder = current ? '搜索当前文件夹及子目录' : '搜索资料或文件夹';
-  $('#heading').textContent = favoritesOnly ? '我的收藏' : '学习资料库';
+  $('#heading').textContent = favoritesOnly ? '我的收藏' : recent ? '最近更新' : '学习资料库';
+  if (recent) query.placeholder='搜索最近更新的 20 份资料';
   $('#home').setAttribute('aria-current', favoritesOnly ? 'false' : 'page');
   $('#saved-nav').setAttribute('aria-current', favoritesOnly ? 'page' : 'false');
   reset();
   window.scrollTo(0, 0);
+  if (location.hash.startsWith('#file/')) {
+    const item = library.find(i=>i.id===location.hash.slice(6));
+    if (item) viewFile(item);
+    else $('#status').textContent = '分享的资料已下架或链接无效。';
+  }
 }
 function theme(dark) {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -166,7 +244,7 @@ function layout(list) {
 
 query.oninput = format.onchange = render;
 document.addEventListener('keydown', event => {
-  if (event.key === '/' && !dialog.open && document.activeElement !== query &&
+  if (event.key === '/' && !$('dialog[open]') && document.activeElement !== query &&
       !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
     event.preventDefault();
     query.focus();
@@ -202,23 +280,25 @@ dialog.onclick = e => {
 };
 $('#about').onclick = () => {
   show('关于本站', 'Joke Library');
-  add(body, 'p', '进入文件夹后可搜索其中的所有子目录。切换到「全部文件」可按标题、目录或格式查找，点击标题下载原文件。按 / 可以直接搜索。');
+  add(body, 'p', '进入文件夹可搜索所有子目录。「最近更新」显示最新的 20 份资料。按 / 直接搜索。');
   add(body, 'h3', '阅读和下载');
-  add(body, 'p', '资料按更新时间排列。原文件保存在 GitHub Releases，下载后可用相应的阅读器或办公软件打开。');
+  add(body, 'p', '点击标题查看资料。支持预览的 PDF 可以逐页阅读。点击下载图标从 GitHub Releases 获取原件。');
   add(body, 'h3', '收藏与隐私');
-  add(body, 'p', '收藏、视图和深色模式只保存在当前浏览器中，清除网站数据后会丢失。');
+  add(body, 'p', '点击排序旁的双箭头可调整资料和文件夹顺序。个人排序、收藏、视图和深色模式只保存在当前浏览器中。');
 };
-$('#share').onclick = () => {
-  show(current ? '分享当前文件夹' : '分享本站', 'Joke Library');
+$('#share').onclick = () => share();
+function share(item) {
+  show(item ? '分享资料' : current ? '分享当前文件夹' : '分享本站', 'Joke Library');
   const url = new URL('./', location.href);
   if (url.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
     add(body, 'p', '当前是本机预览，其他设备无法通过这个地址访问。');
     add(body, 'p', '发布到 GitHub Pages 后，这里就能复制网站链接。');
     return;
   }
-  add(body, 'p', '复制链接，分享给同学。');
+  add(body, 'p', item ? item.title : '复制链接，分享给同学。');
   const field = add(body, 'input', '');
-  if (current) url.hash = folderLink(current);
+  if (item) url.hash='file/'+item.id;
+  else if (current) url.hash = folderLink(current);
   field.value = url.href;
   field.readOnly = true;
   field.setAttribute('aria-label', '网站链接');
@@ -229,6 +309,72 @@ $('#share').onclick = () => {
     try { await navigator.clipboard.writeText(url.href); copy.textContent = '链接已复制'; }
     catch { field.select(); copy.textContent = '请手动复制选中的链接'; }
   };
+};
+const reader = $('#reader');
+const sheet = $('#sheet');
+const image = $('#sheet img');
+const pageNum = $('#pageNum');
+const canRead = item=>item.format==='PDF' && /^[a-f0-9]{64}$/.test(item.preview) &&
+  Number.isInteger(item.pages) && item.pages>0 && item.pages<=1200;
+function viewFile(item) {
+  const ready = canRead(item);
+  $('#fileTitle').textContent = item.title;
+  $('#fileInfo').textContent = [item.subject,item.format,sizeText(item.size)].filter(Boolean).join(' · ');
+  $('#original').href = item.url;
+  $('#readerShare').onclick = ()=>share(item);
+  $('#readerClose').onclick = ()=>reader.close();
+  $('#pages').hidden = !ready;
+  const note = $('#sheet p');
+  note.textContent = '这份资料暂不支持预览，请下载原件查看。';
+  image.hidden = true;
+  let page=1;
+  function go(n) {
+    if (!Number.isInteger(n)||n<1||n>item.pages) { pageNum.value=page; return; }
+    pageNum.value=page=n;
+    $('#prev').disabled=n===1;
+    $('#next').disabled=n===item.pages;
+    image.hidden=true;
+    note.textContent='正在加载第 '+n+' 页…';
+    image.alt=item.title+' 第 '+n+' 页';
+    image.onload=()=>{ note.textContent=''; image.hidden=false; sheet.scrollTo(0,0); };
+    image.onerror=()=>{ note.textContent='此页加载失败，请刷新重试或下载原件。'; };
+    image.src='preview/'+item.preview+'/'+n+'.jpg';
+  }
+  let scale=100;
+  function zoom(value) {
+    scale=Math.max(50,Math.min(value,300));
+    $('#zoom').textContent=scale+'%';
+    $('#zoomOut').disabled=scale===50;
+    $('#zoomIn').disabled=scale===300;
+    image.style.width=scale+'%';
+  }
+  if (ready) {
+    pageNum.max=item.pages;
+    $('#total').textContent='/ '+item.pages;
+    pageNum.onchange=()=>go(pageNum.valueAsNumber);
+    pageNum.onkeydown=e=>{if(e.key==='Enter')pageNum.blur()};
+    $('#prev').onclick=()=>go(page-1);
+    $('#next').onclick=()=>go(page+1);
+    $('#zoomOut').onclick=()=>zoom(scale-25);
+    $('#zoomIn').onclick=()=>zoom(scale+25);
+    $('#zoom').onclick=()=>zoom(100);
+    zoom(100);
+    go(1);
+  }
+  reader.onkeydown=e=>{
+    if (!ready || e.target===pageNum) return;
+    if (e.key==='ArrowLeft'||e.key==='ArrowRight') {
+      e.preventDefault();
+      go(page+(e.key==='ArrowRight'?1:-1));
+    }
+  };
+  reader.showModal();
+}
+reader.onclose=()=>{
+  if (reader.open) return;
+  image.onload=image.onerror=null;
+  image.removeAttribute('src');
+  if (location.hash.startsWith('#file/')) history.replaceState(null,'','#library');
 };
 layout(read('list',true));
 theme(read('dark',false));

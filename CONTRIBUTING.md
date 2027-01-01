@@ -55,8 +55,8 @@
 ## 上传后怎么检查
 
 1. 打开[网站更新进度](https://github.com/OVPxSLIxOJ/joke-library/actions/workflows/pages.yml)，按时间找发布后新出现的 **Sync and publish** 记录。黄色表示还在等待或运行，红叉表示失败。
-2. 点进记录，等 **build**（生成目录）和 **deploy**（发布网站）都显示绿色对勾。回到[资料库](https://ovpxslixoj.github.io/joke-library/)刷新，打开目标目录，点一次标题，确认下载的是正确文件。
-3. 在文件夹内点 **分享文件夹 → 复制链接**。想保留中文展示名，可私下把批次编号、英文文件名和中文标题发给站长。
+2. 点进记录，等 **build**（生成目录和预览）和 **deploy**（发布网站）都显示绿色对勾。回到[资料库](https://ovpxslixoj.github.io/joke-library/)刷新，打开目标目录，点标题查看预览或点下载图标核对原件。
+3. 点资料旁的分享图标复制单份资料链接，也可以点 **分享文件夹 → 复制链接**。要让资料按课程顺序显示，可在管理页[调整网站默认顺序](MAINTAINERS.md#调整网站默认顺序)。
 
 ## 遇到问题怎么办
 

@@ -12,6 +12,11 @@ test('公开顺序能同时整理目录和资料，保留新项目，不公开�
   const next=publicIndex(saved,structuredClone(docs));
   assert.deepEqual(next.items.map(i=>i.id),input.order.files);
   assert.deepEqual(next.folders,input.order.folders);
+  const extra={id:'github-3',subject:'大三',updated:1};
+  const more=publicIndex(saved,[...structuredClone(docs),extra]);
+  assert.deepEqual(more.items.map(i=>i.id),[...input.order.files,extra.id]);
+  assert.equal(more.folders.at(-1),'大三');
+  assert.deepEqual(changeLayout(saved,structuredClone(docs),{op:'order',order:null}),hierarchy);
   for(const files of [[],['github-2','github-2'],['github-2','github-3']])
     assert.throws(()=>changeLayout(hierarchy,structuredClone(docs),{op:'order',order:{...input.order,files}}));
   const renamed=changeLayout(saved,structuredClone(docs),{op:'rename',from:'大一',to:'新'});
