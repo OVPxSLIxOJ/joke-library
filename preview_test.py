@@ -33,6 +33,9 @@ class TestPreview(unittest.TestCase):
             d=dict(id='github-11',format='PDF',url=p.PREFIX+'x/a.pdf',size=len(blob),digest='sha256:'+key)
             item=dict(id=d['id'],format='PDF',title='../bad.exe',url=d['url'],size=d['size'])
             with patch.object(p,'download',side_effect=lambda doc,f:f.write_bytes(blob)) as load:
+                p.alternates([item],[d],site,root/'cache',0)
+                load.assert_not_called()
+                self.assertNotIn('alternate',item)
                 p.alternates([item],[d],site,root/'cache',10000)
                 self.assertEqual(item['alternate'],key)
                 with zipfile.ZipFile(site/'downloads'/(key+'.zip')) as z:

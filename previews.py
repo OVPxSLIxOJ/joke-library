@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler
 
 LIMIT = 760 * 1024**2
+# Leave room below Pages' 1 GB limit for static files and packaging.
+SITE_BUDGET = 880 * 1024**2
 PREFIX = 'https://github.com/OVPxSLIxOJ/joke-library/releases/download/'
 IMAGE = 'joke-pdf-render'
 DOCKERFILE = b"""FROM ubuntu:24.04
@@ -121,7 +123,7 @@ for key in json.load(sys.stdin):
     dest.mkdir(exist_ok=True)
     for src in (Path('/pages')/key).glob('*.jpg'):
         with Image.open(src,formats=['JPEG']) as im:
-            if max(im.size)>1550: continue
+            if max(im.size)>1600: continue
             im.thumbnail((1050,1050))
             im.save(dest/src.name,'JPEG',quality=72,optimize=True)
 """
@@ -266,11 +268,11 @@ if __name__=='__main__':
     cache=Path('pdf-cache')
     used=publish(docs,manifest,site,cache)
     try:
-        used+=mobile(docs,site/'preview',cache/'small',min(200*1024**2,820*1024**2-used))
+        used+=mobile(docs,site/'preview',cache/'small',min(260*1024**2,SITE_BUDGET-used))
     except Exception as exc:
         print('Mobile generation stopped:',type(exc).__name__)
     try:
-        alternates(docs,manifest,site,cache/'zip',min(320*1024**2,820*1024**2-used))
+        alternates(docs,manifest,site,cache/'zip',min(320*1024**2,SITE_BUDGET-used))
     except Exception as exc:
         print('Alternate generation stopped:',type(exc).__name__)
     tmp=Path('preview-index.tmp')
