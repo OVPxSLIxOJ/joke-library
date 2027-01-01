@@ -6,6 +6,20 @@ import {folderList, pathName, changeLayout} from './folders.mjs';
 const hierarchy = {folders:['大一','大一/数学','大一/数学/课件','大二'], files:{}};
 const docs = [{id:'github-1',subject:'大一/数学/课件'}, {id:'github-2',subject:'大一/数学分析'}];
 
+test('公开顺序能同时整理目录和资料，保留新项目，不公开回收站',()=>{
+  const input={op:'order',order:{files:['github-2','github-1'],folders:['大二','大一','大一/数学分析','大一/数学','大一/数学/课件']}};
+  const saved=changeLayout(hierarchy,structuredClone(docs),input);
+  const next=publicIndex(saved,structuredClone(docs));
+  assert.deepEqual(next.items.map(i=>i.id),input.order.files);
+  assert.deepEqual(next.folders,input.order.folders);
+  for(const files of [[],['github-2','github-2'],['github-2','github-3']])
+    assert.throws(()=>changeLayout(hierarchy,structuredClone(docs),{op:'order',order:{...input.order,files}}));
+  const renamed=changeLayout(saved,structuredClone(docs),{op:'rename',from:'大一',to:'新'});
+  assert.equal(publicIndex(renamed,structuredClone(docs)).folders[1],'新');
+  const hidden=changeLayout(saved,structuredClone(docs),{op:'trash',ids:['github-2']});
+  assert.deepEqual(publicIndex(hidden,structuredClone(docs)).items.map(i=>i.id),['github-1']);
+});
+
 test('多选移动保留子目录，父子去重，整批拒绝同名、循环、超深和过期路径',()=>{
   const paths=['大一/数学/课件','大一/数学','大一/数学分析'];
   const move=(to,roots=paths)=>changeLayout(hierarchy,structuredClone(docs),{op:'moveFolders',roots,to});
@@ -171,4 +185,12 @@ test('禁止链接跳出本仓库及错误响应覆盖站点', async t => {
 test('未发布资料时生成空目录', async t => {
   github(t,{'?per_page=100&page=1':[]});
   assert.deepEqual(await catalog(),[]);
+});
+
+test('大小和时间传给访客，管理信息不传给访客', async t=>{
+  github(t,{'?per_page=100&page=1':[release],'/7/assets?per_page=100&page=1':[{...file(1,'test.pdf'),size:123,digest:'sha256:'+'a'.repeat(64)}]});
+  const [d]=await catalog();
+  assert.equal(d.size,123);
+  assert.equal(d.updated,Date.parse(date));
+  assert.ok(!d.digest&&!d.uploader);
 });

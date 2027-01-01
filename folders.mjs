@@ -12,6 +12,12 @@ export function inside(path, folder) {
   return path === folder || path.startsWith(folder + '/');
 }
 
+export function ordered(values, keys, key=x=>x) {
+  if(!Array.isArray(keys))return values;
+  const rank=new Map(keys.map((id,i)=>[id,i]));
+  return values.sort((a,b)=>(rank.get(key(a))??rank.size)-(rank.get(key(b))??rank.size));
+}
+
 export function folderList(layout, docs) {
   if (layout.trash !== undefined && (!layout.trash || Array.isArray(layout.trash) ||
       typeof layout.trash!=='object' || Object.entries(layout.trash).some(([id,time])=>
@@ -28,7 +34,7 @@ export function folderList(layout, docs) {
     const levels = pathName(path).split('/');
     for (let i=1; i<=levels.length; i++) paths.add(levels.slice(0,i).join('/'));
   }
-  return [...paths].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}));
+  return ordered([...paths].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})),layout.order?.folders);
 }
 
 export function selection(layout,docs,ids,trashed) {
@@ -47,9 +53,19 @@ function selectedRoots(roots,folders) {
   return roots.filter(root=>!roots.some(parent=>parent!==root && inside(root,parent)));
 }
 
-export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots}) {
+export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots,order}) {
   let folders = folderList(layout,docs);
   const files = {...layout.files};
+  if(op==='order'){
+    const next={...layout};
+    if(order===null){delete next.order;return next}
+    const complete=(list,items)=>Array.isArray(list)&&list.length===items.length&&new Set(list).size===items.length&&
+      items.every(item=>list.includes(item));
+    if(!complete(order?.folders,folders)||!complete(order?.files,docs.filter(d=>!layout.trash?.[d.id]).map(d=>d.id)))
+      throw Error('排序清单与当前目录不一致，请刷新重试。');
+    next.order={folders:order.folders,files:order.files};
+    return next;
+  }
   let folderTrash=layout.folderTrash||[];
   if(op==='trashFolders'){
     const selected=selectedRoots(roots,folders);
@@ -120,6 +136,7 @@ export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots}) 
       if(target!==doc.subject)files[doc.id]=target;
     }
     const next={...layout,folders:folderList({folders,files},[]),files};
+    if(layout.order)next.order={...layout.order,folders:layout.order.folders.map(rename)};
     if(folderTrash.length)next.folderTrash=folderTrash.map(entry=>({...entry,root:rename(entry.root),paths:entry.paths.map(rename)}));
     return next;
   }

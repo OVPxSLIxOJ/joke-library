@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync} from 'node:fs';
-import {folderList,pathName} from './folders.mjs';
+import {folderList,pathName,ordered} from './folders.mjs';
 
 export const repo = 'OVPxSLIxOJ/joke-library';
 const formats = {pdf:'PDF', ppt:'PPT', pptx:'PPT', doc:'Word', docx:'Word'};
@@ -41,7 +41,7 @@ export async function catalog(token, details=false) {
       const date = new Date(stamp + 8 * 3600000).toISOString().slice(0, 10);
       const title = (asset.label?.trim() || name).replace(/\.(pdf|pptx?|docx?)$/i,'') || name;
       files.set(id, {id:'github-' + id, title, subject, format:formats[ext], date, url:url.href,
-        ...(details ? {digest:asset.digest,size:asset.size,ext} : {})});
+        size:asset.size,updated:stamp,...(details ? {digest:asset.digest,ext} : {})});
     }
   }
   return [...files.values()];
@@ -49,14 +49,18 @@ export async function catalog(token, details=false) {
 
 export function publicIndex(layout,docs) {
   const folders=folderList(layout,docs);
-  return {items:docs.filter(d=>!layout.trash?.[d.id]),folders};
+  const items=docs.filter(d=>!layout.trash?.[d.id]).sort((a,b)=>b.updated-a.updated);
+  return {items:ordered(items,layout.order?.files,d=>d.id),folders};
 }
 
 if (import.meta.main) {
   try {
-    const docs = await catalog(process.env.GITHUB_TOKEN);
+    const docs = await catalog(process.env.GITHUB_TOKEN,true);
     const layout = JSON.parse(readFileSync(new URL('./folders.json', import.meta.url),'utf8'));
     const {items,folders} = publicIndex(layout,docs);
+    const pdfs=items.filter(d=>d.format==='PDF').map(({id,size,url,digest})=>({id,size,url,digest}));
+    writeFileSync('preview-input.json',JSON.stringify(pdfs.sort((a,b)=>a.id.localeCompare(b.id))));
+    for(const item of items){delete item.digest;delete item.ext}
     writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) +
       ';\nconst folders = ' + JSON.stringify(folders) + ';\n');
     console.log('已生成公开资料目录，共 %d 份。', items.length);
