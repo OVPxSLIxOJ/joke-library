@@ -1,10 +1,35 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {catalog, publicIndex} from './sync.mjs';
-import {folderList, pathName, changeLayout} from './folders.mjs';
+import {folderList, pathName, changeLayout, folderLinks} from './folders.mjs';
 
 const hierarchy = {folders:['大一','大一/数学','大一/数学/课件','大二'], files:{}};
 const docs = [{id:'github-1',subject:'大一/数学/课件'}, {id:'github-2',subject:'大一/数学分析'}];
+
+test('目录编号在改名、移动、同名新建和回收站恢复后仍指向原目录',()=>{
+  const apply=(l,input)=>changeLayout(l,structuredClone(docs),input);
+  const links=l=>folderLinks(l,folderList(l,structuredClone(docs)));
+  const initial=links(hierarchy);
+  const key=Object.keys(initial).find(id=>initial[id]==='大一/数学/课件');
+  assert.match(key,/^[a-f0-9]{20}$/);
+  let l=apply(hierarchy,{op:'rename',from:'大一',to:'新'});
+  assert.equal(links(l)[key],'新/数学/课件');
+  l=apply(l,{op:'create',to:'大一/数学/课件'});
+  assert.equal(links(l)[key],'新/数学/课件');
+  l=apply(l,{op:'trashFolders',roots:['新/数学']});
+  assert.ok(!links(l)[key]);
+  l=apply(l,{op:'moveFolders',roots:['新'],to:'大二'});
+  l=apply(l,{op:'restoreFolders',roots:[0]});
+  assert.equal(links(l)[key],'大二/新/数学/课件');
+  l=apply(l,{op:'trashFolders',roots:['大二/新']});
+  l=apply(l,{op:'create',to:'大二/新/数学/课件'});
+  assert.ok(!links(l)[key]);
+  const second=Object.keys(links(l)).find(id=>links(l)[id]==='大二/新/数学/课件');
+  assert.notEqual(second,key);
+  l=apply(l,{op:'restoreFolders',roots:[0]});
+  assert.equal(links(l)[key],'大二/新/数学/课件');
+  assert.equal(links(l)[second],links(l)[key]);
+});
 
 test('公开顺序能同时整理目录和资料，保留新项目，不公开回收站',()=>{
   const input={op:'order',order:{files:['github-2','github-1'],folders:['大二','大一','大一/数学分析','大一/数学','大一/数学/课件']}};

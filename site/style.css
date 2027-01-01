@@ -253,6 +253,14 @@ dialog input { padding:12px; border-radius:6px; background:var(--soft); margin-t
 #sheet img:not([hidden]) { display:block; margin:auto }
 #sheet p:not(:empty) { padding:45px 16px; text-align:center }
 #sheet p:empty { display:none }
+.reader-tools { position:relative }
+#alternate:not([hidden]) { position:absolute; right:18px; top:14px; font-size:13px; color:var(--secondary) }
+.reader-tools:has(#pages[hidden]) #alternate:not([hidden]) { position:static; display:block; padding:12px; text-align:center }
+#alternate:hover,#sheet p button { text-decoration:underline; text-underline-offset:3px }
+#sheet p button { color:var(--ink); padding:8px }
+@media(max-width:650px) {
+  #alternate:not([hidden]) { position:static; display:block; text-align:center; padding:7px; border-bottom:1px solid var(--line) }
+}
 @media(max-width:520px) {
   #reader { width:100%; max-height:100dvh; border-radius:0 }
   .reader-head { padding:10px; gap:9px; font-size:13px }

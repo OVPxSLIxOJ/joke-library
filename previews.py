@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import zipfile
 from urllib.parse import urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler
 
@@ -36,7 +37,7 @@ def valid(d):
 
 def download(d, target):
     url=d['url']
-    if not url.startswith(PREFIX) or not url.lower().endswith('.pdf') or any(c in url for c in '?#\\'):
+    if not url.startswith(PREFIX) or not re.search(r'\.(pdf|docx?|pptx?)$',url,re.I) or any(c in url for c in '?#\\'):
         raise ValueError('Invalid URL')
     for attempt in range(3):
         try:
@@ -98,6 +99,112 @@ def cached(dest):
     return 0
 
 
+def mobile(items,preview,cache,budget):
+    wanted={d['preview']:d['pages'] for d in items if d.get('pages')}
+    cache.mkdir(parents=True,exist_ok=True)
+    for old in cache.iterdir():
+        if old.name not in wanted and re.fullmatch('[0-9a-f]{64}',old.name):
+            shutil.rmtree(old)
+    def complete(key):
+        return all(jpeg(cache/key/f'{n}.jpg') for n in range(1,wanted[key]+1))
+    missing=[key for key in wanted if not complete(key)]
+    if missing:
+        # The decoder has no network and only sees JPEG input and the mobile cache.
+        image='joke-mobile'
+        subprocess.run(['docker','build','-q','-t',image,'-'],check=True,timeout=100,
+                       input=b'FROM ubuntu:24.04\nRUN apt-get update && apt-get install -y --no-install-recommends python3-pil\n')
+        code="""from pathlib import Path
+from PIL import Image
+import json,sys
+for key in json.load(sys.stdin):
+    dest=Path('/out')/key
+    dest.mkdir(exist_ok=True)
+    for src in (Path('/pages')/key).glob('*.jpg'):
+        with Image.open(src,formats=['JPEG']) as im:
+            if max(im.size)>1550: continue
+            im.thumbnail((1050,1050))
+            im.save(dest/src.name,'JPEG',quality=72,optimize=True)
+"""
+        subprocess.run(['docker','run','--rm','-i','--network=none','--read-only','--cap-drop=ALL',
+                        '--security-opt=no-new-privileges','--pids-limit=16','--memory=512m','--cpus=1',
+                        '--user',f'{os.getuid()}:{os.getgid()}','-v',f'{preview.resolve()}:/pages:ro',
+                        '-v',f'{cache.resolve()}:/out',image,'python3','-I','-c',code],
+                       input=json.dumps(missing).encode(),check=True,timeout=150)
+    used=0
+    ready=set()
+    for key,count in wanted.items():
+        if not complete(key):
+            continue
+        files=[cache/key/f'{n}.jpg' for n in range(1,count+1)]
+        size=sum(f.stat().st_size for f in files)
+        if used+size>budget:
+            continue
+        dest=preview/key/'small'
+        dest.mkdir(parents=True,exist_ok=True)
+        for f in files:
+            shutil.copyfile(f,dest/f.name)
+        used+=size
+        ready.add(key)
+    for d in items:
+        if d.get('preview') in ready:
+            d['mobile']=True
+    print('Mobile:',len(ready),'MiB:',used//1024**2)
+    return used
+
+
+def alternates(items,manifest,site,cache,budget):
+    # A fixed member name prevents path traversal and executable filenames.
+    cache.mkdir(exist_ok=True,parents=True)
+    dest=site/'downloads'
+    dest.mkdir(exist_ok=True)
+    visible={item['id']:item for item in items}
+    keep=set()
+    used=0
+    deadline=time.monotonic()+120
+    for d in sorted(manifest,key=lambda x:x.get('size') or 0):
+        item=visible.get(d['id'])
+        if not item or not valid(d) or d['size']>20*1024**2 or d['url']!=item['url']:
+            continue
+        ext=d['url'].rsplit('.',1)[-1].lower()
+        if ext not in ('pdf','ppt','pptx','doc','docx'):
+            continue
+        key=d['digest'][7:]
+        filename=key+'.zip'
+        name='document.'+ext
+        saved=cache/filename
+        if filename not in keep:
+            if used+d['size']+512>budget:
+                continue
+            try:
+                if saved.is_symlink():
+                    continue
+                if not saved.exists():
+                    if time.monotonic()>deadline:
+                        continue
+                    with tempfile.TemporaryDirectory() as tmp:
+                        src=Path(tmp)/name
+                        download(d,src)
+                        with zipfile.ZipFile(saved,'x') as z:
+                            z.write(src,name)
+                with zipfile.ZipFile(saved) as z:
+                    info=z.getinfo(name)
+                    if (z.namelist()!=[name] or info.compress_type!=zipfile.ZIP_STORED
+                            or info.file_size!=d['size'] or hashlib.sha256(z.read(name)).hexdigest()!=key):
+                        raise ValueError('Invalid archive')
+                used+=saved.stat().st_size
+                shutil.copyfile(saved,dest/filename)
+                keep.add(filename)
+            except (OSError,ValueError,KeyError,zipfile.BadZipFile):
+                saved.unlink(missing_ok=True)
+                print('Alternate unavailable:',d['id'])
+                continue
+        item['alternate']=key
+    for old in cache.glob('*.zip'):
+        if old.name not in keep:
+            old.unlink()
+    print('Alternate downloads:',len(keep),'MiB:',used//1024**2)
+
+
 def publish(items,manifest,site,cache):
     cache.mkdir(exist_ok=True)
     visible={item['id'] for item in items if item['format']=='PDF'}
@@ -146,6 +253,7 @@ def publish(items,manifest,site,cache):
         if key in ready:
             item.update(preview=key,pages=ready[key])
     print('PDFs:',len(visible),'ready:',sum('pages' in d for d in items),'MiB:',used//1024**2)
+    return used
 
 
 if __name__=='__main__':
@@ -154,5 +262,17 @@ if __name__=='__main__':
     source=index.read_text(encoding='utf8')
     prefix='const library = '
     docs,end=json.JSONDecoder().raw_decode(source,len(prefix))
-    publish(docs,json.loads(Path('preview-input.json').read_bytes()),site,Path('pdf-cache'))
-    index.write_text(prefix+json.dumps(docs,ensure_ascii=False,separators=(',',':'))+source[end:],encoding='utf8')
+    manifest=json.loads(Path('preview-input.json').read_bytes())
+    cache=Path('pdf-cache')
+    used=publish(docs,manifest,site,cache)
+    try:
+        used+=mobile(docs,site/'preview',cache/'small',min(200*1024**2,820*1024**2-used))
+    except Exception as exc:
+        print('Mobile generation stopped:',type(exc).__name__)
+    try:
+        alternates(docs,manifest,site,cache/'zip',min(320*1024**2,820*1024**2-used))
+    except Exception as exc:
+        print('Alternate generation stopped:',type(exc).__name__)
+    tmp=Path('preview-index.tmp')
+    tmp.write_text(prefix+json.dumps(docs,ensure_ascii=False,separators=(',',':'))+source[end:],encoding='utf8')
+    tmp.replace(index)

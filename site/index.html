@@ -118,7 +118,9 @@
       <a id="original" target="_blank" rel="noopener noreferrer">下载原件</a>
       <button class="icon" id="readerClose" aria-label="关闭阅读"><svg><use href="#close"/></svg></button>
     </div>
-    <div id="pages">
+    <div class="reader-tools">
+      <a id="alternate" hidden download>备用下载 · ZIP</a>
+      <div id="pages">
       <button id="prev" aria-label="上一页">‹</button>
       <input id="pageNum" type="number" min="1" inputmode="numeric" aria-label="跳到页码">
       <span id="total"></span>
@@ -126,6 +128,7 @@
       <button id="zoomOut" aria-label="缩小">−</button>
       <button id="zoom" aria-label="恢复原始比例"></button>
       <button id="zoomIn" aria-label="放大">+</button>
+      </div>
     </div>
     <div id="sheet"><p role="status"></p><img alt="" hidden></div>
   </dialog>

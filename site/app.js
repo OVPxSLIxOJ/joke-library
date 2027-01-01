@@ -8,6 +8,8 @@ const dialog = $('dialog');
 const body = $('#dialog-body');
 const paths = typeof folders === 'undefined' ? [...new Set(library.map(item=>item.subject))] : folders;
 const folderArea = $('#folders');
+const links = new Map(Object.entries(typeof folderLinks==='undefined'?{}:folderLinks));
+const pathIds = new Map([...links].map(([id,path])=>[path,id]));
 let current = '', flat = false, recent = false;
 const sort = $('#sort');
 let custom = read('custom',null);
@@ -19,7 +21,7 @@ function arrange(list, folder=false, stats) {
     const keys = folder ? custom?.folders : custom?.files;
     if (!Array.isArray(keys)) return list;
     const rank = new Map(keys.map((key,i)=>[key,i]));
-    const pos = x=>rank.get(folder ? x : x.id) ?? rank.size;
+    const pos = x=> (folder ? rank.get(pathIds.get(x))??rank.get(x) : rank.get(x.id)) ?? rank.size;
     return list.sort((a,b)=>pos(a)-pos(b));
   }
   if (mode==='name' || mode==='reverse') {
@@ -41,6 +43,7 @@ function changeMode(value) {
   write('sort',mode);
 }
 $('#editOrder').onclick = () => editOrder(arrange([...library]),arrange([...paths],true),false,order=>{
+  if(order)order.folders=order.folders.map(p=>pathIds.get(p)||p);
   custom=order;
   changeMode(order?'custom':'default');
   write('custom',order);
@@ -58,6 +61,7 @@ function sizeText(n) {
 }
 
 function folderLink(path) {
+  if(pathIds.has(path))return '#folder/'+pathIds.get(path);
   return '#library' + (path ? '/' + path.split('/').map(encodeURIComponent).join('/') : '');
 }
 function renderFolders(results, searching) {
@@ -208,7 +212,10 @@ function route() {
   flat = location.hash === '#files' || recent;
   $('#sorting').hidden = recent;
   current = '';
-  if (location.hash.startsWith('#library/')) {
+  if (location.hash.startsWith('#folder/')) {
+    current=links.get(location.hash.slice(8))||'';
+    if (!paths.includes(current)) current='';
+  } else if (location.hash.startsWith('#library/')) {
     try { current = decodeURIComponent(location.hash.slice(9)); } catch {}
     if (!paths.includes(current)) current = '';
   }
@@ -225,6 +232,19 @@ function route() {
   $('#saved-nav').setAttribute('aria-current', favoritesOnly ? 'page' : 'false');
   reset();
   window.scrollTo(0, 0);
+  if(!current && /^#(folder|library)\//.test(location.hash)){
+    $('#status').textContent='这个文件夹已下架或链接无效，请向分享者确认。';
+    if(location.hash.startsWith('#library/')&&window.crypto?.subtle){
+      const old=location.hash;
+      let path;
+      try { path=decodeURIComponent(old.slice(9)); } catch { return; }
+      const bytes=new TextEncoder().encode(JSON.stringify([path,0]));
+      crypto.subtle.digest('SHA-256',bytes).then(hash=>{
+        const id=Array.from(new Uint8Array(hash,0,10),n=>n.toString(16).padStart(2,'0')).join('');
+        if(location.hash===old && links.has(id))location.replace('#folder/'+id);
+      });
+    }
+  }
   if (location.hash.startsWith('#file/')) {
     const item = library.find(i=>i.id===location.hash.slice(6));
     if (item) viewFile(item);
@@ -282,7 +302,7 @@ $('#about').onclick = () => {
   show('关于本站', 'Joke Library');
   add(body, 'p', '进入文件夹可搜索所有子目录。「最近更新」显示最新的 20 份资料。按 / 直接搜索。');
   add(body, 'h3', '阅读和下载');
-  add(body, 'p', '点击标题查看资料。支持预览的 PDF 可以逐页阅读。点击下载图标从 GitHub Releases 获取原件。');
+  add(body, 'p', '点击标题逐页预览 PDF，点下载图标获取原件。GitHub 下载不稳定时，可在部分资料的预览页选择备用下载，解压 ZIP 后使用。');
   add(body, 'h3', '收藏与隐私');
   add(body, 'p', '点击排序旁的双箭头可调整资料和文件夹顺序。个人排序、收藏、视图和深色模式只保存在当前浏览器中。');
 };
@@ -321,14 +341,21 @@ function viewFile(item) {
   $('#fileTitle').textContent = item.title;
   $('#fileInfo').textContent = [item.subject,item.format,sizeText(item.size)].filter(Boolean).join(' · ');
   $('#original').href = item.url;
+  const alternate=$('#alternate');
+  alternate.hidden=!/^[a-f0-9]{64}$/.test(item.alternate);
+  alternate.removeAttribute('href');
+  if(!alternate.hidden){
+    alternate.href='downloads/'+item.alternate+'.zip';
+    alternate.download=item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,100)+'.zip';
+  }
   $('#readerShare').onclick = ()=>share(item);
   $('#readerClose').onclick = ()=>reader.close();
   $('#pages').hidden = !ready;
   const note = $('#sheet p');
   note.textContent = '这份资料暂不支持预览，请下载原件查看。';
   image.hidden = true;
-  let page=1;
-  function go(n) {
+  let page=1, scale=100, compact=false;
+  function go(n,full=false) {
     if (!Number.isInteger(n)||n<1||n>item.pages) { pageNum.value=page; return; }
     pageNum.value=page=n;
     $('#prev').disabled=n===1;
@@ -337,16 +364,21 @@ function viewFile(item) {
     note.textContent='正在加载第 '+n+' 页…';
     image.alt=item.title+' 第 '+n+' 页';
     image.onload=()=>{ note.textContent=''; image.hidden=false; sheet.scrollTo(0,0); };
-    image.onerror=()=>{ note.textContent='此页加载失败，请刷新重试或下载原件。'; };
-    image.src='preview/'+item.preview+'/'+n+'.jpg';
+    compact=!full && item.mobile===true && scale<=100 && matchMedia('(max-width:520px)').matches;
+    image.onerror=()=>{
+      if(compact)return go(n,true);
+      note.textContent='此页加载失败。';
+      add(note,'button','重试本页').onclick=()=>go(n);
+    };
+    image.src='preview/'+item.preview+'/'+(compact?'small/':'')+n+'.jpg';
   }
-  let scale=100;
   function zoom(value) {
     scale=Math.max(50,Math.min(value,300));
     $('#zoom').textContent=scale+'%';
     $('#zoomOut').disabled=scale===50;
     $('#zoomIn').disabled=scale===300;
     image.style.width=scale+'%';
+    if(compact && scale>100)go(page,true);
   }
   if (ready) {
     pageNum.max=item.pages;

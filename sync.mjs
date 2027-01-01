@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync} from 'node:fs';
-import {folderList,pathName,ordered} from './folders.mjs';
+import {folderList,pathName,ordered,folderLinks} from './folders.mjs';
 
 export const repo = 'OVPxSLIxOJ/joke-library';
 const formats = {pdf:'PDF', ppt:'PPT', pptx:'PPT', doc:'Word', docx:'Word'};
@@ -58,11 +58,12 @@ if (import.meta.main) {
     const docs = await catalog(process.env.GITHUB_TOKEN,true);
     const layout = JSON.parse(readFileSync(new URL('./folders.json', import.meta.url),'utf8'));
     const {items,folders} = publicIndex(layout,docs);
-    const pdfs=items.filter(d=>d.format==='PDF').map(({id,size,url,digest})=>({id,size,url,digest}));
-    writeFileSync('preview-input.json',JSON.stringify(pdfs.sort((a,b)=>a.id.localeCompare(b.id))));
+    const manifest=items.map(({id,size,url,digest})=>({id,size,url,digest}));
+    writeFileSync('preview-input.json',JSON.stringify(manifest.sort((a,b)=>a.id.localeCompare(b.id))));
     for(const item of items){delete item.digest;delete item.ext}
     writeFileSync('site/library.js', 'const library = ' + JSON.stringify(items) +
-      ';\nconst folders = ' + JSON.stringify(folders) + ';\n');
+      ';\nconst folders = ' + JSON.stringify(folders) +
+      ';\nconst folderLinks = ' + JSON.stringify(folderLinks(layout,folders)) + ';\n');
     console.log('已生成公开资料目录，共 %d 份。', items.length);
   } catch (error) {
     console.error(error.constructor === Error ? error.message : '无法生成目录，请检查网络和版本信息。');

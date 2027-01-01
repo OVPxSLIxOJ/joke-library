@@ -1,3 +1,26 @@
+import {createHash} from 'node:crypto';
+
+// Release titles can introduce folders before anyone saves a layout.
+// Keep retired IDs reserved so recreating an old path cannot take over a link.
+export function folderLinks(layout, folders) {
+  const saved=layout.folderLinks||{};
+  const active=new Set(folders), known=new Set();
+  const links={};
+  for(const [id,path] of Object.entries(saved)){
+    if(!/^[a-f0-9]{20}$/.test(id))throw Error('目录编号异常');
+    if(active.has(path)){links[id]=path;known.add(path)}
+  }
+  for(const path of active){
+    if(known.has(path))continue;
+    let id, n=0;
+    do {
+      id=createHash('sha256').update(JSON.stringify([path,n++])).digest('hex').slice(0,20);
+    } while(Object.hasOwn(saved,id)||Object.hasOwn(links,id));
+    links[id]=path;
+  }
+  return links;
+}
+
 export function pathName(value) {
   if (typeof value !== 'string') throw Error('请选择文件夹。');
   const parts = value.split('/').map(s=>s.trim().normalize());
@@ -69,6 +92,7 @@ export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots,or
   let folderTrash=layout.folderTrash||[];
   if(op==='trashFolders'){
     const selected=selectedRoots(roots,folders);
+    const links={...layout.folderLinks,...folderLinks(layout,folders)};
     const trash={...layout.trash}, at=new Date().toISOString();
     const entries=selected.map(root=>{
       const paths=folders.filter(p=>inside(p,root));
@@ -79,25 +103,30 @@ export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots,or
         files[item.id]=item.subject;
         ids.push(item.id);
       }
-      return {root,paths,ids,at};
+      const keys=Object.keys(links).filter(id=>links[id] && paths.includes(links[id]));
+      const folderIds=keys.map(id=>[id,paths.indexOf(links[id])]);
+      for(const id of keys)links[id]=null;
+      return {root,paths,ids,at,folderIds};
     });
     folders=folders.filter(p=>!selected.some(root=>inside(p,root)));
-    return {...layout,files,folders,trash,folderTrash:[...entries,...folderTrash]};
+    return {...layout,files,folders,trash,folderLinks:links,folderTrash:[...entries,...folderTrash]};
   }
   if(op==='restoreFolders'){
     if(!Array.isArray(roots)||!roots.length||new Set(roots).size!==roots.length||
         roots.some(i=>!Number.isSafeInteger(i)||!folderTrash[i]))throw Error('请重新选择待恢复的文件夹。');
     const trash={...layout.trash};
     const known=new Set(docs.map(d=>d.id));
+    const links={...layout.folderLinks,...folderLinks(layout,folders)};
     for(const i of roots){
       const entry=folderTrash[i];
+      for(const [id,index] of entry.folderIds||[])links[id]=entry.paths[index];
       folders.push(...entry.paths);
       for(const id of entry.ids){
         if(known.has(id)&&trash[id]===entry.at)delete trash[id];
       }
     }
     folderTrash=folderTrash.filter((_,i)=>!roots.includes(i));
-    const next={...layout,folders,trash,folderTrash};
+    const next={...layout,folders,trash,folderTrash,folderLinks:links};
     return {...next,folders:folderList(next,docs)};
   }
   if (op==='trash'||op==='restore') {
@@ -130,12 +159,14 @@ export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots,or
       const i=selected.findIndex(root=>inside(p,root));
       return i<0?p:pathName(destinations[i]+p.slice(selected[i].length));
     };
+    const links={...layout.folderLinks,...folderLinks(layout,folders)};
+    for(const [id,path] of Object.entries(links))if(path)links[id]=rename(path);
     folders=folders.map(rename);
     for(const doc of docs){
       const target=rename(doc.subject);
       if(target!==doc.subject)files[doc.id]=target;
     }
-    const next={...layout,folders:folderList({folders,files},[]),files};
+    const next={...layout,folders:folderList({folders,files},[]),files,folderLinks:links};
     if(layout.order)next.order={...layout.order,folders:layout.order.folders.map(rename)};
     if(folderTrash.length)next.folderTrash=folderTrash.map(entry=>({...entry,root:rename(entry.root),paths:entry.paths.map(rename)}));
     return next;
@@ -153,6 +184,9 @@ export function changeLayout(layout, docs, {op, from, to, id, ids=[id], roots,or
       if (docs.some(d=>inside(d.subject,from)) || folders.some(p=>p.startsWith(from+'/'))) {
         throw Error('只能删除空文件夹，请检查子目录、资料和回收站内的资料。');
       }
+      const links={...layout.folderLinks,...folderLinks(layout,folders)};
+      for(const id of Object.keys(links))if(links[id]===from)links[id]=null;
+      layout={...layout,folderLinks:links};
       folders = folders.filter(p=>p!==from);
     } else throw Error('无法识别该操作。');
   }
