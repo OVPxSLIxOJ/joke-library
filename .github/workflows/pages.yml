@@ -31,11 +31,22 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - run: node --test sync.test.mjs
+      - run: node --test sync.test.mjs && python3 -m unittest preview_test.py
       - name: Index published release assets
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node sync.mjs
+      - name: Reuse verified PDF page images
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        continue-on-error: true
+        with:
+          path: pdf-cache
+          key: pdf-v1-${{ hashFiles('previews.py', 'preview-input.json') }}
+          restore-keys: pdf-v1-
+      - name: Render public PDF pages offline
+        run: python3 previews.py
+        timeout-minutes: 22
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: site
